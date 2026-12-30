@@ -1,0 +1,96 @@
+import { types as t, type NodePath } from '@babel/core'
+
+export type Builder = ReturnType<typeof createBuilder>
+
+export function createBuilder(program: NodePath<t.Program>, source: string, file: string, label: string) {
+  const runtime = program.scope.generateUidIdentifier('inspect')
+  const locations = program.scope.generateUidIdentifier('locations')
+  const sourceLines = source.split('\n')
+  const lines = new Map<number, number>()
+  const generated = new WeakSet<t.Node>()
+
+  function call(name: string, ...args: t.Expression[]): t.CallExpression {
+    const callee = t.memberExpression(t.cloneNode(runtime), t.identifier(name))
+    generated.add(callee)
+    return t.callExpression(callee, args)
+  }
+
+  function location(node: t.Node): t.Expression {
+    const line = findLine(node)
+    if (line === undefined) return t.identifier('undefined')
+    if (!lines.has(line)) lines.set(line, lines.size)
+    return t.memberExpression(t.cloneNode(locations), t.numericLiteral(lines.get(line)!), true)
+  }
+
+  function thunk(expression: t.Expression): t.ArrowFunctionExpression {
+    const arrow = t.arrowFunctionExpression([], expression)
+    generated.add(arrow)
+    return arrow
+  }
+
+  function finish() {
+    if (!lines.size && !program.toString().includes(`${runtime.name}.`)) return
+    const table = [...lines.keys()].map((line) =>
+      t.arrayExpression([t.numericLiteral(line), t.stringLiteral((sourceLines[line - 1] ?? '').trim())]),
+    )
+    program.unshiftContainer('body', [
+      t.importDeclaration([t.importNamespaceSpecifier(runtime)], t.stringLiteral('hovertrace/runtime')),
+      t.variableDeclaration('const', [
+        t.variableDeclarator(
+          locations,
+          call('locations', t.stringLiteral(file), t.stringLiteral(label), t.arrayExpression(table)),
+        ),
+      ]),
+    ])
+  }
+
+  const isCallTo = (node: t.Node | null | undefined, name: string): node is t.CallExpression =>
+    t.isCallExpression(node) &&
+    t.isMemberExpression(node.callee) &&
+    t.isIdentifier(node.callee.object, { name: runtime.name }) &&
+    t.isIdentifier(node.callee.property, { name })
+
+  return { call, isCallTo, location, thunk, generated, finish }
+}
+
+function children(node: t.Node): t.Node[] {
+  return (t.VISITOR_KEYS[node.type] ?? []).flatMap((key) => {
+    const child = (node as unknown as Record<string, t.Node | (t.Node | null)[] | null>)[key]
+    return (Array.isArray(child) ? child : [child]).filter((item) => item != null)
+  })
+}
+
+function findLine(node: t.Node): number | undefined {
+  if (node.loc) return node.loc.start.line
+  for (const child of children(node)) {
+    const line = findLine(child)
+    if (line !== undefined) return line
+  }
+  return undefined
+}
+
+function unwrap(node: t.Node): t.Node {
+  return t.isTSAsExpression(node) || t.isTSNonNullExpression(node) || t.isTSSatisfiesExpression(node) || t.isParenthesizedExpression(node)
+    ? unwrap(node.expression)
+    : node
+}
+
+function isHookCall(node: t.Node): boolean {
+  if (!t.isCallExpression(node)) return false
+  const callee = t.isMemberExpression(node.callee) ? node.callee.property : node.callee
+  return t.isIdentifier(callee) && /^use([A-Z]|$)/.test(callee.name)
+}
+
+function mustStayInline(node: t.Node): boolean {
+  if (t.isAwaitExpression(node) || t.isYieldExpression(node) || isHookCall(node)) return true
+  if (t.isFunction(node)) return false
+  return children(node).some(mustStayInline)
+}
+
+export function canWrap(node: t.Node | null | undefined): node is t.Expression {
+  if (!node || !t.isExpression(node)) return false
+  const inner = unwrap(node)
+  if (t.isLiteral(inner) && !t.isTemplateLiteral(inner)) return false
+  if (t.isFunction(inner) || t.isClass(inner) || t.isJSX(inner) || t.isObjectExpression(inner)) return false
+  return !mustStayInline(node)
+}

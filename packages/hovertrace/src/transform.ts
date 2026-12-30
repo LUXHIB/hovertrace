@@ -1,0 +1,41 @@
+import { relative } from 'node:path'
+import { transformAsync, type NodePath, type types as t } from '@babel/core'
+import { createBuilder } from './transform/builder.ts'
+import { rewriteAsyncResults, rewriteBoundaries } from './transform/boundaries.ts'
+import { rewriteExpressions } from './transform/expressions.ts'
+import { normalizeFunctions } from './transform/functions.ts'
+import { rewriteVariables } from './transform/variables.ts'
+
+export async function instrument(
+  source: string,
+  file: string,
+  root: string,
+  actionModules: ReadonlySet<string> = new Set(),
+): Promise<string> {
+  if (/\/(node_modules|generated)\/|\.d\.ts$/.test(file)) return source
+  const result = await transformAsync(source, {
+    filename: file,
+    babelrc: false,
+    configFile: false,
+    parserOpts: { plugins: file.endsWith('x') ? ['typescript', 'jsx'] : ['typescript'] },
+    plugins: [
+      {
+        visitor: {
+          Program(program: NodePath<t.Program>) {
+            const builder = createBuilder(program, source, file, relative(root, file))
+            normalizeFunctions(program, builder)
+            program.scope.crawl()
+            rewriteBoundaries(program, builder, actionModules)
+            rewriteVariables(program, builder)
+            program.scope.crawl()
+            rewriteExpressions(program, builder)
+            rewriteAsyncResults(program, builder)
+            builder.finish()
+          },
+        },
+      },
+    ],
+  })
+  if (!result?.code) return source
+  return result.code
+}

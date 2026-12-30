@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import ts from 'typescript'
+import { rememberMessage } from './json.ts'
+import { getLookup, track, type DatabaseRead } from './reads.ts'
+import * as runtime from './runtime.ts'
+import { instrument } from './transform.ts'
+
+function row<T extends Record<string, unknown>>(table: string, value: T): T {
+  return track(value, (column): DatabaseRead[] => [
+    { kind: 'database', table, column, operation: null, rowId: String(value.id), value: String(value[column]), code: [] },
+  ])
+}
+
+async function run(source: string, ...args: unknown[]): Promise<unknown> {
+  return runWith({}, source, ...args)
+}
+
+async function runWith(modules: Record<string, unknown>, source: string, ...args: unknown[]): Promise<unknown> {
+  const code = await instrument(source, '/app/example.ts', '/app')
+  const { outputText } = ts.transpileModule(code, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  })
+  const exports: { main?: (...values: unknown[]) => unknown } = {}
+  new Function('exports', 'require', outputText)(exports, (name: string) => modules[name] ?? runtime)
+  return exports.main?.(...args)
+}
+
+function columns(value: unknown, key: string): string[] {
+  const reads = getLookup(value)?.(key) ?? []
+  return reads.map((read) => (read.kind === 'database' ? `${read.table}.${read.column}#${read.rowId}` : read.kind === 'message' ? `${read.path}=${read.value}` : read.path)).sort()
+}
+
+const items = [row('items', { id: 1, price: 5, quantity: 2 }), row('items', { id: 2, price: 3, quantity: 1 })]
+
+test('follows a running total through a loop, a helper and a variable', async () => {
+  const source = `
+    const line = ({ price, quantity }: { price: number; quantity: number }) => price * quantity
+    export function main(items: any[]) {
+      let sum = 0
+      let plain = 0
+      for (const item of items) {
+        const amount = line(item)
+        sum += amount
+        plain += amount
+      }
+      let total: number
+      if (items.length > 0) { total = sum } else { total = 0 }
+      return { total: total + plain - plain, label: 'fixed' }
+    }`
+  const result = (await run(source, items)) as { total: number; label: string }
+  assert.deepEqual({ ...result }, { total: 13, label: 'fixed' })
+  assert.deepEqual(columns(result, 'total'), ['items.price#1', 'items.price#2', 'items.quantity#1', 'items.quantity#2'])
+  assert.deepEqual(columns(result, 'label'), [])
+})
+
+test('keeps unrelated columns out of a value', async () => {
+  const source = `
+    export function main(order: any) {
+      const status = order.status
+      const name = order.name.toUpperCase()
+      return { ...order, name, done: status === 'paid' }
+    }`
+  const result = await run(source, row('orders', { id: 9, name: 'maya', status: 'paid' }))
+  assert.deepEqual(columns(result, 'name'), ['orders.name#9'])
+  assert.deepEqual(columns(result, 'done'), ['orders.status#9'])
+  assert.deepEqual(columns(result, 'id'), ['orders.id#9'])
+})
+
+test('preserves behaviour of awaits, defaults, reassignment and closures', async () => {
+  const source = `
+    export async function main(input: { a?: number }, { b = 2 }: { b?: number } = {}) {
+      let count = 1
+      const bump = () => { count += b; count++ }
+      bump()
+      const { a = 10 } = input
+      const doubled = await Promise.resolve(a * 2)
+      const [x, y] = await Promise.all([Promise.resolve(1), doubled])
+      return [count, a, doubled, x, y, [1, 2, 3].length]
+    }`
+  assert.deepEqual(await run(source, {}), [4, 10, 20, 1, 20, 3])
+})
+
+test('follows a number returned by an async helper, alone or in Promise.all', async () => {
+  const source = `
+    const getTotal = async (item: any) => { await null; return item.price * 2 }
+    export async function main(items: any[]) {
+      const first = await getTotal(items[0])
+      const [second] = await Promise.all([getTotal(items[1])])
+      return { first, second }
+    }`
+  const result = await run(source, items)
+  assert.deepEqual({ ...(result as object) }, { first: 10, second: 6 })
+  assert.deepEqual(columns(result, 'first'), ['items.price#1'])
+  assert.deepEqual(columns(result, 'second'), ['items.price#2'])
+})
+
+test('follows single values through React state and a Zustand store', async () => {
+  const source = `
+    import { useState } from 'react'
+    import { create } from 'zustand'
+    const useShop = create<any>()((set: any) => ({ price: 0, other: 'x', load: (item: any) => set({ price: item.price }) }))
+    export function main(items: any[]) {
+      const [quantity, setQuantity] = useState(0)
+      setQuantity(items[1].quantity)
+      useShop.getState().load(items[0])
+      const price = useShop((s: any) => s.price)
+      const other = useShop((s: any) => s.other)
+      return { quantity, price, other }
+    }`
+  let stored: unknown = 0
+  const setStored = (value: unknown) => void (stored = value)
+  const create = () => (initialize: (set: unknown) => object) => {
+    let state: object = {}
+    state = initialize((partial: (previous: object) => object, replace?: boolean) => {
+      const next = partial(state)
+      state = replace ? next : Object.assign({}, state, next)
+    })
+    return Object.assign((select: (value: object) => unknown) => select(state), { getState: () => state })
+  }
+  const modules = { react: { useState: () => [stored, setStored] }, zustand: { create } }
+  await runWith(modules, source, items)
+  const result = await runWith(modules, source.replace('setQuantity(items[1].quantity)', ''), items)
+  assert.deepEqual({ ...(result as object) }, { quantity: 1, price: 5, other: 'x' })
+  assert.deepEqual(columns(result, 'quantity'), ['items.quantity#2'])
+  assert.deepEqual(columns(result, 'price'), ['items.price#1'])
+  assert.deepEqual(columns(result, 'other'), [])
+})
+
+test('follows values copied through JSON', async () => {
+  const source = `
+    export function main(order: any) {
+      const copy = JSON.parse(JSON.stringify({ order }))
+      return { status: copy.order.status, other: JSON.parse('{"status":"x"}').status }
+    }`
+  const result = await run(source, row('orders', { id: 3, status: 'paid' }))
+  assert.deepEqual({ ...(result as object) }, { status: 'paid', other: 'x' })
+  assert.deepEqual(columns(result, 'status'), ['orders.status#3'])
+  assert.deepEqual(columns(result, 'other'), [])
+})
+
+test('mixes a live message with a database column', async () => {
+  const text = '{"type":"quote","data":{"product":"lamp","price":7}}'
+  rememberMessage(text, 'ws://shop.test/live')
+  const source = `
+    export function main(text: string, item: any) {
+      const { data } = JSON.parse(text)
+      const quotes = { ...{}, [data.product]: data }
+      return { total: quotes['lamp'].price * item.quantity, product: data.product }
+    }`
+  const result = await run(source, text, items[0])
+  assert.equal((result as { total: number }).total, 14)
+  assert.deepEqual(columns(result, 'total'), ['data.price=7', 'items.quantity#1'])
+  assert.deepEqual(columns(result, 'product'), ['data.product=lamp'])
+})
