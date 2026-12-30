@@ -1,0 +1,41 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Customer {
+  id       Int     @id
+  fullName String  @map("full_name")
+  city     String
+  orders   Order[]
+
+  @@map("customers")
+}
+
+model Order {
+  id              Int         @id
+  customerId      Int         @map("customer_id")
+  placedOn        DateTime    @map("placed_on")
+  status          String
+  discountPercent Int         @map("discount_percent")
+  shippingCents   Int         @map("shipping_cents")
+  customer        Customer    @relation(fields: [customerId], references: [id])
+  items           OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id             Int    @id
+  orderId        Int    @map("order_id")
+  productName    String @map("product_name")
+  unitPriceCents Int    @map("unit_price_cents")
+  quantity       Int
+  order          Order  @relation(fields: [orderId], references: [id])
+
+  @@map("order_items")
+}
