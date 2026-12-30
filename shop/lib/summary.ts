@@ -15,6 +15,7 @@ export async function getSummary() {
       id: order.id,
       status: order.status,
       customer: { name: order.customer.fullName, city: order.customer.city },
+      products: order.items.map((item) => item.productName),
       total: orderTotal(order),
     })),
   }

@@ -16,7 +16,7 @@ export default async function LimitsPage() {
   return (
     <main>
       <h1>Harder cases</h1>
-      <dl>
+      <dl className="card rows">
         <dt>Number returned by an async function</dt>
         <dd id="async-number">{total}</dd>
         <dt>Raw SQL</dt>

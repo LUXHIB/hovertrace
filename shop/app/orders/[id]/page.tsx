@@ -1,6 +1,6 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Money } from '@/components/Money'
+import { ProductArt } from '@/components/ProductArt'
 import { ShippingCard } from '@/components/ShippingCard'
 import { formatDate } from '@/lib/format'
 import { lineTotal, orderTotal } from '@/lib/pricing'
@@ -18,33 +18,45 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   return (
     <main>
-      <Link href="/">All orders</Link>
       <h1>Order {order.id}</h1>
       <p id="placed">
         {order.customer.fullName} on {formatDate(order.placedOn)}
       </p>
-      <table>
-        <tbody>
-          {order.items.map((item) => (
-            <tr key={item.id} id={`item-${item.id}`}>
-              <td className="name">{item.productName}</td>
-              <td className="quantity">{item.quantity}</td>
-              <td>
-                <Money cents={lineTotal(item)} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <dl>
-        <dt>Discount</dt>
-        <dd id="discount">{order.discountPercent}%</dd>
-        <dt>Total</dt>
-        <dd id="total">
-          <Money cents={total} />
-        </dd>
-      </dl>
-      <ShippingCard city={order.customer.city} order={{ status: order.status, shippingCents: order.shippingCents }} />
+      <div className="split">
+        <div className="card">
+          <table>
+            <tbody>
+              {order.items.map((item) => (
+                <tr key={item.id} id={`item-${item.id}`}>
+                  <td>
+                    <div className="product">
+                      <ProductArt product={item.productName} />
+                      <div>
+                        <span className="name">{item.productName}</span>
+                        <small>
+                          Quantity <span className="quantity">{item.quantity}</span>
+                        </small>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <Money cents={lineTotal(item)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <dl className="rows">
+            <dt>Discount</dt>
+            <dd id="discount">{order.discountPercent}%</dd>
+            <dt className="sum">Total</dt>
+            <dd id="total" className="sum">
+              <Money cents={total} />
+            </dd>
+          </dl>
+        </div>
+        <ShippingCard city={order.customer.city} order={{ status: order.status, shippingCents: order.shippingCents }} />
+      </div>
     </main>
   )
 }

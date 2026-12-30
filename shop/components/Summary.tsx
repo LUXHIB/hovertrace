@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { formatMoney } from '@/lib/format'
 import type { SummaryResponse } from '@/lib/summary'
 import { Money } from './Money'
+import { ProductArt } from './ProductArt'
 
 export function Summary() {
   const [data, setData] = useState<SummaryResponse | null>(null)
@@ -23,38 +24,58 @@ export function Summary() {
 
   return (
     <>
-      <dl>
-        <dt>Orders</dt>
-        <dd id="order-count">{data.orderCount}</dd>
-        <dt>Items sold</dt>
-        <dd id="items-sold">{data.itemsSold}</dd>
-        <dt>Open orders</dt>
-        <dd id="open-count">{open.length}</dd>
-        <dt>Largest order</dt>
-        <dd id="largest">{formatMoney(largest)}</dd>
+      <dl className="stats">
+        <div>
+          <dt>Orders</dt>
+          <dd id="order-count">{data.orderCount}</dd>
+        </div>
+        <div>
+          <dt>Items sold</dt>
+          <dd id="items-sold">{data.itemsSold}</dd>
+        </div>
+        <div>
+          <dt>Open orders</dt>
+          <dd id="open-count">{open.length}</dd>
+        </div>
+        <div>
+          <dt>Largest order</dt>
+          <dd id="largest">{formatMoney(largest)}</dd>
+        </div>
       </dl>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Order</th>
-            <th scope="col">Customer</th>
-            <th scope="col">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.orders.map(({ id, customer, total }) => (
-            <tr key={id} id={`row-${id}`}>
-              <td>
-                <Link href={`/orders/${id}`}>#{id}</Link>
-              </td>
-              <td className="customer">{`${customer.name}, ${customer.city}`}</td>
-              <td>
-                <Money cents={total} />
-              </td>
+      <div className="card">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Order</th>
+              <th scope="col">Customer</th>
+              <th scope="col" className="thumbs-cell">Items</th>
+              <th scope="col">Total</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.orders.map(({ id, customer, products, total }) => (
+              <tr key={id} id={`row-${id}`}>
+                <td>
+                  <Link href={`/orders/${id}`}>#{id}</Link>
+                </td>
+                <td>
+                  <span className="customer">{`${customer.name}, ${customer.city}`}</span>
+                </td>
+                <td className="thumbs-cell">
+                  <div className="thumbs">
+                    {products.map((product) => (
+                      <ProductArt key={product} product={product} />
+                    ))}
+                  </div>
+                </td>
+                <td>
+                  <Money cents={total} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }

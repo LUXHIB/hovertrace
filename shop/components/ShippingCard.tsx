@@ -13,13 +13,15 @@ export function ShippingCard({ city, order }: Props) {
   const { shippingCents, status } = order
 
   return (
-    <section>
-      <h2>Shipping</h2>
-      <button type="button" onClick={() => setOpen(!open)}>
-        {open ? 'Hide' : 'Show'}
-      </button>
+    <section className="card">
+      <div className="card-head">
+        <h2>Shipping</h2>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Hide' : 'Show'}
+        </button>
+      </div>
       {open && (
-        <dl>
+        <dl className="rows">
           <dt>City</dt>
           <dd id="ship-city">{city}</dd>
           <dt>Cost</dt>

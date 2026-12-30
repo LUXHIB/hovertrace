@@ -19,7 +19,7 @@ server.on('listening', () => console.log(`Live prices on ${LIVE_URL}`))
 
 setInterval(() => {
   for (const [product, price] of prices) {
-    prices.set(product, Math.max(100, price + Math.round((Math.random() - 0.5) * 60)))
+    prices.set(product, Math.max(100, Math.round(price + (start.get(product)! - price) * 0.05 + (Math.random() - 0.5) * 60)))
     for (const client of server.clients) client.send(quote(product))
   }
 }, 1000)

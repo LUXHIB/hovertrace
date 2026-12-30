@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { LiveBasket } from '@/components/LiveBasket'
 import { prisma } from '@/lib/prisma'
 
@@ -9,8 +8,7 @@ export default async function LivePage() {
 
   return (
     <main>
-      <Link href="/">All orders</Link>
-      <h1>Live prices</h1>
+      <h1>Live basket</h1>
       <LiveBasket items={items} />
     </main>
   )
