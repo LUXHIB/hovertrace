@@ -6,8 +6,8 @@ const MAX_LIVE_ENTRIES = 2000
 const MAX_READS = 200
 
 type Entry = Read[] | Trace
-const entries = shared('entries', () => new Map<string, Entry>())
-const liveEntries = shared('liveEntries', () => new Map<string, Entry>())
+const entries = /* @__PURE__ */ shared('entries', () => new Map<string, Entry>())
+const liveEntries = /* @__PURE__ */ shared('liveEntries', () => new Map<string, Entry>())
 
 const isLive = (entry: Entry) => (Array.isArray(entry) ? entry : Object.values(entry).flat()).some(({ kind }) => kind === 'message')
 
