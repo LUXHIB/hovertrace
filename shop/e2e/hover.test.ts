@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { chromium, type Browser, type Page } from 'playwright-core'
+import { pages, type Expected } from './expected'
+import { startServers } from './servers'
+
+let browser: Browser
+let stopServers: (() => void) | undefined
+
+before(async () => {
+  stopServers = await startServers()
+  browser = await chromium.launch({ channel: 'chrome' })
+})
+
+after(async () => {
+  await browser?.close()
+  stopServers?.()
+})
+
+async function open(path: string, values: Expected): Promise<{ page: Page; errors: string[] }> {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto(`http://localhost:4478${path}`, { timeout: 60_000 })
+  await page.locator('.hovertrace').waitFor({ state: 'attached' })
+  for (const selector of Object.keys(values)) await page.locator(selector).waitFor()
+  await page.waitForFunction(() => !document.body.innerText.includes('Waiting\t'))
+  return { page, errors }
+}
+
+async function hover(page: Page, selector: string) {
+  await page.mouse.move(2, 2)
+  await page.locator('.hovertrace').waitFor({ state: 'hidden' })
+  await page.locator(selector).hover()
+  await page.locator('.hovertrace').waitFor({ timeout: 5_000 })
+}
+
+function section(page: Page, title: string) {
+  return page.locator('.hovertrace section').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+}
+
+for (const [path, values] of Object.entries(pages)) {
+  test(`every value on ${path} shows its database columns`, async (context) => {
+    const { page, errors } = await open(path, values)
+    for (const [selector, columns] of Object.entries(values)) {
+      await context.test(selector, async () => {
+        await hover(page, selector)
+        assert.deepEqual((await section(page, 'Database').locator('code').allTextContents()).sort(), [...columns].sort())
+      })
+    }
+    assert.deepEqual(errors, [])
+    await page.close()
+  })
+}
+
+test('the panel follows a live price while hovering', async () => {
+  const selector = '#live-1 .price'
+  const { page } = await open('/live', { [selector]: [] })
+  await hover(page, selector)
+  const read = () =>
+    page.evaluate((target) => {
+      const cents = Math.round(Number(document.querySelector(target)!.textContent!.replace(/[^0-9.]/g, '')) * 100)
+      return { cents, panel: document.querySelector('.hovertrace')!.textContent! }
+    }, selector)
+
+  const seen = new Set<number>()
+  for (let attempt = 0; attempt < 60 && seen.size < 3; attempt++) {
+    const { cents, panel } = await read()
+    if (panel.includes(`data.priceCents = ${cents}`)) seen.add(cents)
+    await page.waitForTimeout(150)
+  }
+  assert.equal(seen.size, 3)
+  assert.match((await read()).panel, /ws:\/\/127\.0\.0\.1:4480\/prices/)
+  await page.close()
+})
