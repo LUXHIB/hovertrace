@@ -1,6 +1,6 @@
 {
   "name": "hovertrace",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Hover over any value in a Next.js app to see the code, API and database columns it came from.",
   "keywords": [
     "nextjs",
@@ -10,7 +10,16 @@
     "data-lineage"
   ],
   "license": "MIT",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/juliusmarkwei/hovertrace.git",
+    "directory": "packages/hovertrace"
+  },
+  "homepage": "https://github.com/juliusmarkwei/hovertrace#readme",
+  "bugs": "https://github.com/juliusmarkwei/hovertrace/issues",
+  "engines": {
+    "node": ">=22"
+  },
   "type": "module",
   "files": [
     "dist",

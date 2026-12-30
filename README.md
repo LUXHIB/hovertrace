@@ -6,7 +6,7 @@ Hover over any value in a Next.js app to see where it came from: the live messag
 
 You don't label anything by hand. A build step follows values through your code while you develop, and production builds leave it out.
 
-> Early and experimental. It has been tested with Next.js 16 (Turbopack), React 19, and Prisma 6 and 7. It isn't on npm yet.
+> Early and experimental. It has been tested with Next.js 16 (Turbopack), React 19, and Prisma 6 and 7.
 
 ## Try it
 
@@ -26,21 +26,13 @@ Hover to inspect, Option-click (Alt-click) to keep the panel open, Escape to clo
 
 ## Add it to an app
 
-Hovertrace isn't on npm yet, so build a package from this repo first:
+Inside your app's folder:
 
 ```sh
-pnpm install
-pnpm --filter hovertrace pack   # creates hovertrace-0.0.0.tgz in this folder
+npx hovertrace init   # add --dry-run to see the changes first
 ```
 
-Then, inside your app's folder:
-
-```sh
-pnpm add /path/to/hovertrace-0.0.0.tgz
-pnpm exec hovertrace init       # add --dry-run to see the changes first
-```
-
-`init` wraps your Next.js config, creates one route and adds the panel to your root layout. It keeps your formatting, and tells you if something has to be done by hand. Running it twice is safe.
+It installs Hovertrace with the package manager your app already uses. `init` wraps your Next.js config, creates one route and adds the panel to your root layout. It keeps your formatting, and tells you if something has to be done by hand. Running it twice is safe.
 
 <details>
 <summary>Set it up by hand</summary>
