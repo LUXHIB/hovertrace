@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - shop
+onlyBuiltDependencies:
+  - prisma
+  - '@prisma/engines'
+  - sharp

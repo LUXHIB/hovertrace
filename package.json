@@ -1,0 +1,22 @@
+{
+  "name": "hovertrace-repo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:tracer": "pnpm --filter hovertrace build",
+    "db": "pnpm --filter shop db",
+    "db:init": "pnpm --filter shop db:init",
+    "bootstrap": "pnpm build:tracer && pnpm --filter shop db:setup",
+    "dev": "pnpm --filter shop dev",
+    "live": "pnpm --filter shop live",
+    "test": "pnpm build:tracer && pnpm --filter hovertrace test",
+    "typecheck": "pnpm -r typecheck",
+    "test:browser": "pnpm --filter shop test:browser",
+    "test:production": "pnpm --filter shop build && pnpm --filter shop test:production"
+  },
+  "license": "MIT",
+  "packageManager": "pnpm@10.18.0",
+  "engines": {
+    "node": ">=22"
+  }
+}
