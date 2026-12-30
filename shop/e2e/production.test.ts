@@ -10,7 +10,7 @@ const url = 'http://127.0.0.1:4479'
 test('a production build contains no tracing', async () => {
   const files = await readdir(resolve(root, '.next/static'), { recursive: true })
   for (const file of files.filter((name) => name.endsWith('.js'))) {
-    assert.doesNotMatch(await readFile(resolve(root, '.next/static', file), 'utf8'), /data-origin|x-hovertrace/, file)
+    assert.doesNotMatch(await readFile(resolve(root, '.next/static', file), 'utf8'), /data-origin|data-untraced|x-hovertrace/, file)
   }
 
   const server = spawn(resolve(root, 'node_modules/.bin/next'), ['start', '--hostname', '127.0.0.1', '--port', '4479'], {

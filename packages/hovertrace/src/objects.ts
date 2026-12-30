@@ -10,13 +10,19 @@ export const TRACE_PROP = 'data-origin-props'
 
 const MAX_LABEL = 40
 
+const untraced = shared('untraced', () => new WeakMap<Trace, CodeLocation>())
 const received = shared('received', () => new WeakMap<object, unknown>())
 
 export function property<T>(origins: Trace, key: string, evaluate: () => T, location: CodeLocation | undefined): T {
   const { value, reads } = box(evaluate, location)
   const visible = key !== 'children' || typeof value === 'string' || typeof value === 'number'
   if (reads.length > 0 && visible && isScalar(value)) origins[key] = merge(origins[key], reads)
+  else if (location && key === 'children' && visible && String(value).trim() && !untraced.has(origins)) untraced.set(origins, location)
   return value
+}
+
+export function untracedText(origins: Trace): CodeLocation | undefined {
+  return origins.children ? undefined : untraced.get(origins)
 }
 
 export function spread<T>(origins: Trace, source: T): T {

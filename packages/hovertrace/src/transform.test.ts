@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createElement } from 'react'
 import ts from 'typescript'
 import { rememberMessage } from './json.ts'
 import { getLookup, track, type DatabaseRead } from './reads.ts'
@@ -152,4 +153,20 @@ test('mixes a live message with a database column', async () => {
   assert.equal((result as { total: number }).total, 14)
   assert.deepEqual(columns(result, 'total'), ['data.price=7', 'items.quantity#1'])
   assert.deepEqual(columns(result, 'product'), ['data.product=lamp'])
+})
+
+test('marks shown text that has no source, and only then', () => {
+  const [location] = runtime.locations('/app/page.tsx', 'page.tsx', [[3, '<p>{label}</p>']])
+  const attributes = (type: string, ...values: unknown[]) => {
+    const origins = {}
+    for (const value of values) runtime.property(origins, 'children', () => value, location)
+    return Object.keys(runtime.element(origins, createElement(type)).props as object)
+  }
+  assert.deepEqual(attributes('p', 'fixed'), ['data-untraced'])
+  assert.deepEqual(attributes('p', ''), [])
+  assert.deepEqual(attributes('p', null), [])
+  const origins = {}
+  runtime.property(origins, 'children', () => 'fixed', location)
+  runtime.property(origins, 'children', () => items[0]!.price, location)
+  assert.deepEqual(Object.keys(runtime.element(origins, createElement('p')).props as object), ['data-origin'])
 })

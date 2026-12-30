@@ -4,6 +4,8 @@ import { useEffect } from 'react'
 import { createPanel } from './panel.ts'
 import { resolveOrigins } from './resolve.ts'
 
+const TRACED = '[data-origin], [data-untraced]'
+
 export function Inspector() {
   useEffect(() => {
     if (process.env.NODE_ENV !== 'development') return
@@ -23,28 +25,33 @@ export function Inspector() {
       if (target === current) return
       changes.disconnect()
       current = target
-      changes.observe(target, { attributes: true, attributeFilter: ['data-origin'] })
+      changes.observe(target, { attributes: true, attributeFilter: ['data-origin', 'data-untraced'] })
       await render(target)
     }
 
     async function render(target: HTMLElement) {
-      const id = target.dataset.origin ?? ''
-      const origins = await resolveOrigins(id).catch(() => null)
-      if (current !== target || id !== target.dataset.origin) return
+      const { origin, untraced } = target.dataset
+      if (origin === undefined) {
+        if (untraced === undefined) panel.hide()
+        else panel.showUntraced(target, JSON.parse(untraced))
+        return
+      }
+      const origins = await resolveOrigins(origin).catch(() => null)
+      if (current !== target || origin !== target.dataset.origin) return
       if (origins) panel.show(target, origins)
-      else panel.hide()
+      else panel.showFailure(target)
     }
 
     function onPointerOver(event: PointerEvent) {
       if (pinned || !(event.target instanceof Element)) return
-      const target = event.target.closest<HTMLElement>('[data-origin]')
+      const target = event.target.closest<HTMLElement>(TRACED)
       if (target) void open(target)
       else if (!panel.contains(event.target)) close()
     }
 
     function onClick(event: MouseEvent) {
       if (!(event.target instanceof Element) || panel.contains(event.target)) return
-      const target = event.target.closest<HTMLElement>('[data-origin]')
+      const target = event.target.closest<HTMLElement>(TRACED)
       if (event.altKey && target) {
         event.preventDefault()
         event.stopPropagation()

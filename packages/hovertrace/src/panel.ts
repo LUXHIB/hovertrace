@@ -1,4 +1,4 @@
-import type { DatabaseRead, MessageRead } from './reads.ts'
+import type { CodeLocation, DatabaseRead, MessageRead } from './reads.ts'
 import type { Origins } from './resolve.ts'
 
 const STYLE = `
@@ -10,6 +10,7 @@ const STYLE = `
 .hovertrace code, .hovertrace pre { font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .hovertrace pre { margin: 2px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hovertrace code, .hovertrace a { color: #7fdcb8; }
+.hovertrace p { margin: 2px 0 6px; }
 .hovertrace ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 2px 0 8px; padding: 0; list-style: none; }
 .hovertrace small { margin-left: 6px; color: #a3b3aa; }
 [data-hovertraced] { background: #dcf1e8 !important; box-shadow: 0 0 0 3px #dcf1e8 !important; border-radius: 2px; }`
@@ -87,19 +88,10 @@ export function createPanel() {
     panel.style.top = `${Math.max(gap, Math.min(top, innerHeight - panel.offsetHeight - gap))}px`
   }
 
-  function show(target: HTMLElement, { messages, responses, code, database }: Origins) {
+  function display(target: HTMLElement, steps: [string, Node[]][]) {
     hide()
     marked = target
     target.setAttribute('data-hovertraced', '')
-    const sources = Map.groupBy(responses, ({ source }) => source)
-    const steps: [string, Node[]][] = [
-      ['Live message', messageList(messages)],
-      ['Arrived through', [...sources].map(([source, items]) =>
-        element('div', element('code', source), element('pre', items.map(({ path }) => path).join('\n'))),
-      )],
-      ['Code', codeList(code)],
-      ['Database', databaseList(database)],
-    ]
     panel.replaceChildren(
       ...steps.filter(([, content]) => content.length > 0).map(([title, content]) => element('section', element('h2', title), ...content)),
     )
@@ -107,5 +99,40 @@ export function createPanel() {
     place(target)
   }
 
-  return { show, hide, contains: (node: Node) => panel.contains(node), remove: () => (panel.remove(), style.remove()) }
+  function show(target: HTMLElement, { messages, responses, code, database }: Origins) {
+    const sources = Map.groupBy(responses, ({ source }) => source)
+    display(target, [
+      ['Live message', messageList(messages)],
+      ['Arrived through', [...sources].map(([source, items]) =>
+        element('div', element('code', source), element('pre', items.map(({ path }) => path).join('\n'))),
+      )],
+      ['Code', codeList(code)],
+      ['Database', databaseList(database)],
+    ])
+  }
+
+  function showUntraced(target: HTMLElement, location: CodeLocation) {
+    const gaps = element('a', 'Known gaps')
+    gaps.href = 'https://github.com/juliusmarkwei/hovertrace#known-gaps'
+    gaps.target = '_blank'
+    gaps.rel = 'noreferrer'
+    display(target, [
+      ['No source found', [
+        element('p', 'Hovertrace follows Prisma queries and live messages. Values from another database or an outside API, and values written in your code, have no source to show yet.'),
+        element('p', gaps),
+      ]],
+      ['Code', codeList([location])],
+    ])
+  }
+
+  function showFailure(target: HTMLElement) {
+    display(target, [
+      ['Trace not loaded', [
+        element('p', 'Reload the page to trace this value again.'),
+        element('p', 'If that does not help, check that your sign-in lets ', element('code', '/api/hovertrace/*'), ' through.'),
+      ]],
+    ])
+  }
+
+  return { show, showUntraced, showFailure, hide, contains: (node: Node) => panel.contains(node), remove: () => (panel.remove(), style.remove()) }
 }

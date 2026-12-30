@@ -1,5 +1,5 @@
 import { cloneElement, type ReactElement } from 'react'
-import { collect, TRACE_PROP } from './objects.ts'
+import { collect, TRACE_PROP, untracedText } from './objects.ts'
 import { setLookup, type CodeLocation, type Trace } from './reads.ts'
 import { save } from './store.ts'
 
@@ -19,7 +19,11 @@ function isClientReference(type: unknown): boolean {
 
 export function element(origins: Trace, node: ReactElement<Record<string, unknown>>): ReactElement {
   const text = origins.children ? { 'data-origin': save(origins.children) } : undefined
-  if (typeof node.type === 'string') return text ? cloneElement(node, text) : node
+  if (typeof node.type === 'string') {
+    const location = untracedText(origins)
+    const attributes = text ?? (location && { 'data-untraced': JSON.stringify(location) })
+    return attributes ? cloneElement(node, attributes) : node
+  }
 
   const trace = isClientReference(node.type) ? collect({ ...node.props }, (key) => origins[key] ?? []) : {}
   const received = Object.keys(trace).length > 0 ? { [TRACE_PROP]: save(trace) } : undefined

@@ -2,6 +2,8 @@ import { StoredTotal } from '@/components/StoredTotal'
 import { orderTotal } from '@/lib/pricing'
 import { prisma } from '@/lib/prisma'
 
+const RETURNS_WINDOW = '30 days'
+
 async function getTotal(id: number): Promise<number> {
   const order = await prisma.order.findUniqueOrThrow({ where: { id }, include: { items: true } })
   return orderTotal(order)
@@ -27,6 +29,8 @@ export default async function LimitsPage() {
         <dd id="state-number">
           <StoredTotal />
         </dd>
+        <dt>Written in the code</dt>
+        <dd id="no-source">{RETURNS_WINDOW}</dd>
       </dl>
     </main>
   )

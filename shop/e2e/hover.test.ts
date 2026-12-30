@@ -73,3 +73,20 @@ test('the panel follows a live price while hovering', async () => {
   assert.match((await read()).panel, /ws:\/\/127\.0\.0\.1:4480\/prices/)
   await page.close()
 })
+
+test('the panel says when a value has no source', async () => {
+  const { page, errors } = await open('/limits', { '#no-source': [] })
+  await hover(page, '#no-source')
+  assert.match((await section(page, 'No source found').textContent())!, /Prisma queries and live messages/)
+  assert.match((await section(page, 'Code').textContent())!, /app\/limits\/page\.tsx:\d+.*RETURNS_WINDOW/)
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('the panel says when a trace cannot be loaded', async () => {
+  const { page } = await open('/limits', { '#raw-sql': [] })
+  await page.route('**/api/hovertrace/**', (route) => route.fulfill({ status: 404, body: '{}' }))
+  await hover(page, '#raw-sql')
+  assert.match((await section(page, 'Trace not loaded').textContent())!, /Reload the page/)
+  await page.close()
+})

@@ -70,6 +70,7 @@ If you use middleware for sign-in, let `/api/hovertrace/*` through during develo
 ## Known gaps
 
 - Only the App Router, Turbopack, and `.ts` and `.tsx` files are supported
+- Values from other databases or outside APIs, and values written in your code, show "No source found" with the line of code
 - Batch `$transaction([...])` results show no trace
 - Values assigned to an object after it is created, such as `totals[key] = price`, show no trace
 - Values set or counted inside an `if` don't show what the condition checked, as in `if (order.status === 'open') count++`
