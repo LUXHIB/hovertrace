@@ -14,8 +14,11 @@
   "type": "module",
   "files": [
     "dist",
-    "!dist/*.test.*"
+    "!dist/**/*.test.*"
   ],
+  "bin": {
+    "hovertrace": "dist/cli.js"
+  },
   "exports": {
     "./next": {
       "types": "./dist/next.d.ts",
@@ -38,7 +41,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "node --test dist/*.test.js"
+    "test": "node --test \"dist/**/*.test.js\"",
+    "prepack": "tsc"
   },
   "dependencies": {
     "@babel/core": "^7.29.0"

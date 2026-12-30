@@ -4,5 +4,6 @@ dist
 .pgdata
 generated
 *.tsbuildinfo
+*.tgz
 next-env.d.ts
 .env

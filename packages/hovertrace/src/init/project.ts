@@ -1,0 +1,109 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { editConfig, editLayout } from './edit.ts'
+
+export interface Change {
+  file: string
+  content: string
+  created: boolean
+}
+
+export interface Plan {
+  installed: boolean
+  packageManager: 'pnpm' | 'npm' | 'yarn' | 'bun'
+  changes: Change[]
+  alreadyDone: string[]
+  manual: string[]
+  notes: string[]
+}
+
+export class SetupError extends Error {}
+
+const LOCKFILES = [
+  ['pnpm-lock.yaml', 'pnpm'],
+  ['yarn.lock', 'yarn'],
+  ['bun.lock', 'bun'],
+  ['bun.lockb', 'bun'],
+  ['package-lock.json', 'npm'],
+] as const
+
+function findPackageManager(folder: string): Plan['packageManager'] {
+  const found = LOCKFILES.find(([file]) => existsSync(join(folder, file)))
+  if (found) return found[1]
+  const parent = dirname(folder)
+  return parent === folder ? 'npm' : findPackageManager(parent)
+}
+
+const firstExisting = (root: string, files: string[]) => files.find((file) => existsSync(join(root, file)))
+
+function findLayouts(root: string, app: string): string[] {
+  return readdirSync(join(root, app), { recursive: true, encoding: 'utf8' })
+    .filter((file) => /(^|[\\/])layout\.[jt]sx?$/.test(file))
+    .map((file) => join(app, file))
+    .filter((file) => readFileSync(join(root, file), 'utf8').includes('<body'))
+    .sort()
+}
+
+function readPackage(root: string) {
+  const file = join(root, 'package.json')
+  if (!existsSync(file)) throw new SetupError('No package.json here. Run this inside your Next.js app folder.')
+  const { dependencies = {}, devDependencies = {}, scripts = {} } = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Record<string, string>>
+  return { packages: { ...devDependencies, ...dependencies }, scripts }
+}
+
+export function planSetup(root: string): Plan {
+  const { packages, scripts } = readPackage(root)
+  const next = packages.next
+  if (!next) throw new SetupError('This folder has no Next.js app. If you use a monorepo, run this inside the app folder.')
+  const major = /^\D*(\d+)/.exec(next)?.[1]
+  if (major && Number(major) < 16) throw new SetupError(`Hovertrace needs Next.js 16 or later. This app uses ${next}.`)
+  const app = firstExisting(root, ['app', 'src/app'])
+  if (!app) throw new SetupError('No app folder found. Hovertrace supports the App Router only.')
+
+  const typescript = existsSync(join(root, 'tsconfig.json'))
+  const plan: Plan = {
+    installed: 'hovertrace' in packages,
+    packageManager: findPackageManager(root),
+    changes: [],
+    alreadyDone: [],
+    manual: [],
+    notes: [],
+  }
+
+  function edit(file: string, module: string, change: (source: string, file: string) => string | null, manual: string) {
+    const source = readFileSync(join(root, file), 'utf8')
+    if (source.includes(module)) {
+      plan.alreadyDone.push(file)
+      return
+    }
+    const content = change(source, file)
+    if (content === null) plan.manual.push(`${file}: ${manual}`)
+    else plan.changes.push({ file, content, created: false })
+  }
+
+  const config = firstExisting(root, ['next.config.ts', 'next.config.mts', 'next.config.mjs', 'next.config.js'])
+  if (config) {
+    edit(config, 'hovertrace/next', editConfig, 'wrap your config with withHovertrace(...) from "hovertrace/next".')
+  } else {
+    const content = 'import { withHovertrace } from "hovertrace/next";\n\nexport default withHovertrace({});\n'
+    plan.changes.push({ file: typescript ? 'next.config.ts' : 'next.config.mjs', content, created: true })
+  }
+
+  const route = join(app, 'api/hovertrace/[id]', typescript ? 'route.ts' : 'route.js')
+  if (existsSync(join(root, route))) plan.alreadyDone.push(route)
+  else plan.changes.push({ file: route, content: 'export { GET } from "hovertrace/route";\n', created: true })
+
+  const layouts = findLayouts(root, app)
+  const manual = 'put <Inspector /> from "hovertrace/inspector" at the end of <body>.'
+  if (layouts.length === 0) plan.manual.push(`Root layout: ${manual}`)
+  for (const layout of layouts) edit(layout, 'hovertrace/inspector', editLayout, manual)
+
+  const source = app.startsWith('src') ? 'src/' : ''
+  const middleware = firstExisting(root, [`${source}proxy.ts`, `${source}proxy.js`, `${source}middleware.ts`, `${source}middleware.js`])
+  if (middleware) plan.notes.push(`If ${middleware} requires sign-in, let /api/hovertrace/* through during development.`)
+  if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
+  if (!packages['@prisma/client']) plan.notes.push('Prisma was not found. Database columns only appear for Prisma so far.')
+  if (scripts.dev?.includes('--webpack')) plan.notes.push('Your dev script uses --webpack. Hovertrace only works with Turbopack, so remove that flag.')
+  return plan
+}
+
