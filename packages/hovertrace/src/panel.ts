@@ -7,7 +7,7 @@ const STYLE = `
 .hovertrace section { margin: 0; padding: 14px 0; }
 .hovertrace section + section { border-top: 1px solid #35423b; }
 .hovertrace h2 { margin: 0 0 4px; color: #a3b3aa; font: 500 13px/1.5 system-ui, sans-serif; }
-.hovertrace code, .hovertrace pre { font: 13px/1.5 ui-monospace, monospace; }
+.hovertrace code, .hovertrace pre { font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .hovertrace pre { margin: 2px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hovertrace code, .hovertrace a { color: #7fdcb8; }
 .hovertrace ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 2px 0 8px; padding: 0; list-style: none; }
@@ -73,8 +73,14 @@ export function createPanel() {
   function place(target: HTMLElement) {
     const gap = 10
     const box = target.getBoundingClientRect()
-    const beside = box.right + panel.offsetWidth + gap * 2 <= innerWidth
-    const left = beside ? box.right + gap : Math.min(box.left, innerWidth - panel.offsetWidth - gap)
+    const fitsRight = box.right + panel.offsetWidth + gap * 2 <= innerWidth
+    const fitsLeft = box.left - panel.offsetWidth - gap * 2 >= 0
+    const beside = fitsRight || fitsLeft
+    const left = fitsRight
+      ? box.right + gap
+      : fitsLeft
+        ? box.left - panel.offsetWidth - gap
+        : Math.min(box.left, innerWidth - panel.offsetWidth - gap)
     const below = box.bottom + gap + panel.offsetHeight <= innerHeight
     const top = beside ? box.top - gap : below ? box.bottom + gap : box.top - panel.offsetHeight - gap
     panel.style.left = `${Math.max(gap, left)}px`
