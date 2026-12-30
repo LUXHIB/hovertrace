@@ -6,7 +6,7 @@ Hover over any value in a Next.js app to see where it came from: the live messag
 
 You don't label anything by hand. A build step follows values through your code while you develop, and production builds leave it out.
 
-> Early and experimental. It has been tested with Next.js 16 (Turbopack), React 19, and Prisma 6 and 7.
+> Early and experimental. It has been tested with Next.js 16 (Turbopack), React 19, Prisma 6 and 7, and Drizzle 0.45 (Postgres).
 
 ## Try it
 
@@ -62,6 +62,7 @@ If you use middleware for sign-in, let `/api/hovertrace/*` through during develo
 ## What it follows
 
 - Prisma queries, counts and totals, including nested records and JSON columns
+- Drizzle queries: selects, joins, relational queries, totals, counts, returned rows and transactions
 - Raw SQL, as the result column and the code (not the real table)
 - Server components, client props, API routes and server actions
 - React state, Zustand stores and values copied through JSON
@@ -71,6 +72,7 @@ If you use middleware for sign-in, let `/api/hovertrace/*` through during develo
 
 - Only the App Router, Turbopack, and `.ts` and `.tsx` files are supported
 - Values from other databases or outside APIs, and values written in your code, show "No source found" with the line of code
+- Drizzle 1.0 (still a release candidate) runs normally but its values show no source. With Drizzle 0.45, `db.batch()` and relational `extras` show none either. SQLite and MySQL are only covered by code tests, not a real database.
 - Batch `$transaction([...])` results show no trace
 - Values assigned to an object after it is created, such as `totals[key] = price`, show no trace
 - Values set or counted inside an `if` don't show what the condition checked, as in `if (order.status === 'open') count++`

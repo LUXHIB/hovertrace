@@ -10,7 +10,7 @@ npx hovertrace init
 
 Run it inside your app's folder, restart the development server and hover over a value. Add `--dry-run` to see the changes first.
 
-Early and experimental. Needs Next.js 16 or later with the App Router and Turbopack, React 19 and TypeScript. Database columns appear for Prisma.
+Early and experimental. Needs Next.js 16 or later with the App Router and Turbopack, React 19 and TypeScript. Database columns appear for Prisma and Drizzle.
 
 It only runs in development. **Keep the development server private:** anyone who can reach it can read traced database values.
 
