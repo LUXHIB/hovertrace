@@ -17,6 +17,7 @@ Follow "Try it" in the [README](README.md).
 | `packages/hovertrace/src/json.ts` | JSON copies and live messages |
 | `packages/hovertrace/src/prisma.ts` | Labels database results with table, column and row |
 | `packages/hovertrace/src/panel.ts` | The panel shown on hover |
+| `packages/hovertrace/src/init/` | The `hovertrace init` setup command |
 | `shop/` | A normal app used to test all of it. It has no Hovertrace labels. |
 
 ## Make a change

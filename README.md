@@ -26,6 +26,25 @@ Hover to inspect, Option-click (Alt-click) to keep the panel open, Escape to clo
 
 ## Add it to an app
 
+Hovertrace isn't on npm yet, so build a package from this repo first:
+
+```sh
+pnpm install
+pnpm --filter hovertrace pack   # creates hovertrace-0.0.0.tgz in this folder
+```
+
+Then, inside your app's folder:
+
+```sh
+pnpm add /path/to/hovertrace-0.0.0.tgz
+pnpm exec hovertrace init       # add --dry-run to see the changes first
+```
+
+`init` wraps your Next.js config, creates one route and adds the panel to your root layout. It keeps your formatting, and tells you if something has to be done by hand. Running it twice is safe.
+
+<details>
+<summary>Set it up by hand</summary>
+
 1. Wrap your config in `next.config.ts`:
 
    ```ts
@@ -42,6 +61,8 @@ Hover to inspect, Option-click (Alt-click) to keep the panel open, Escape to clo
 
 3. Put `<Inspector />` from `hovertrace/inspector` at the end of `<body>` in your root layout.
 
+</details>
+
 If you use middleware for sign-in, let `/api/hovertrace/*` through during development.
 
 **Keep the development server private.** Anyone who can reach it can read traced database values through that route. The route returns 404 in production.
@@ -56,6 +77,7 @@ If you use middleware for sign-in, let `/api/hovertrace/*` through during develo
 
 ## Known gaps
 
+- Only the App Router, Turbopack, and `.ts` and `.tsx` files are supported
 - Batch `$transaction([...])` results show no trace
 - Values assigned to an object after it is created, such as `totals[key] = price`, show no trace
 - Values set or counted inside an `if` don't show what the condition checked, as in `if (order.status === 'open') count++`
