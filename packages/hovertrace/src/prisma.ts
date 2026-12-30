@@ -1,5 +1,6 @@
-import { shared } from './shared.ts'
-import { isPlainObject, setArrayReads, track, type DatabaseRead, type Read } from './reads.ts'
+import { databaseRead, display, traceRawRows, trackJson } from './database.ts'
+import { promises, throughCallback } from './promises.ts'
+import { isPlainObject, setArrayReads, track } from './reads.ts'
 
 interface Field {
   name: string
@@ -14,30 +15,8 @@ interface Model {
 }
 
 type Models = Record<string, Model>
-type Promises = WeakMap<object, (index?: string) => Read[]>
 
 const AGGREGATES = new Set(['_sum', '_avg', '_min', '_max', '_count'])
-const promises = shared('promises', (): Promises => new WeakMap())
-
-function display(value: unknown): string | null {
-  if (value === null || value === undefined) return null
-  return value instanceof Date ? value.toISOString() : String(value)
-}
-
-function databaseRead(table: string, part: Partial<DatabaseRead>): DatabaseRead {
-  return { kind: 'database', table, column: null, operation: null, rowId: null, value: null, code: [], ...part }
-}
-
-function trackJson(value: unknown, read: (nested: unknown) => Read[]): unknown {
-  if (Array.isArray(value)) {
-    const items = value.map((item) => trackJson(item, read))
-    setArrayReads(items, read(`${items.length} entries`))
-    return items
-  }
-  if (!isPlainObject(value)) return value
-  const copy = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, trackJson(item, read)]))
-  return track(copy, (key) => read(copy[key]))
-}
 
 function createWrapper(models: Models) {
   const tableOf = (name: string) => models[name]?.dbName ?? name
@@ -77,17 +56,6 @@ function createWrapper(models: Models) {
       return [databaseRead(tableOf(name), read)]
     })
   }
-}
-
-function wrapRaw(value: unknown): unknown {
-  if (!Array.isArray(value)) return value
-  const rows = value.map((row: unknown) => {
-    if (!isPlainObject(row)) return row
-    const copy = { ...row }
-    return track(copy, (column) => [databaseRead('raw SQL', { column, rowId: display(copy.id), value: display(copy[column]) })])
-  })
-  setArrayReads(rows, [databaseRead('raw SQL', { operation: 'rows', value: String(rows.length) })])
-  return rows
 }
 
 interface PrismaLike {
@@ -134,13 +102,13 @@ function wrapClient<T extends object>(client: T, models: Models): T {
         return (extension: unknown) => wrapClient(member.call(target, extension) as object, models)
       }
       if ((key === '$queryRaw' || key === '$queryRawUnsafe') && typeof member === 'function') {
-        return (...args: unknown[]) => wrapPromise(member.apply(target, args) as object, wrapRaw)
+        return (...args: unknown[]) => wrapPromise(member.apply(target, args) as object, traceRawRows)
       }
       if (key === '$transaction' && typeof member === 'function') {
-        return (work: unknown, ...options: unknown[]) => {
-          const traced = typeof work === 'function' ? (inner: object) => work(wrapClient(inner, models)) : work
-          return member.call(target, traced, ...options)
-        }
+        return (work: unknown, ...options: unknown[]) =>
+          typeof work === 'function'
+            ? throughCallback((inner: object) => work(wrapClient(inner, models)), (traced) => member.call(target, traced, ...options))
+            : member.call(target, work, ...options)
       }
       const name = typeof key === 'string' ? names.get(key) : undefined
       return name && typeof member === 'object' && member !== null ? wrapDelegate(member, name) : member
@@ -150,20 +118,4 @@ function wrapClient<T extends object>(client: T, models: Models): T {
 
 export function prisma<T extends object>(client: T): T {
   return wrapClient(client, (client as T & PrismaLike)._runtimeDataModel.models)
-}
-
-export function all(items: Iterable<unknown>): Promise<unknown[]> {
-  const list = [...items]
-  const result = Promise.all(list)
-  promises.set(result, (index) => settled(list[Number(index)]))
-  return result
-}
-
-export function settled(promise: unknown, index?: string): Read[] {
-  return typeof promise === 'object' && promise !== null ? (promises.get(promise)?.(index) ?? []) : []
-}
-
-export function resultOf<T extends object>(promise: T, box: { reads: Read[] }): T {
-  promises.set(promise, (index) => (index === undefined ? box.reads : []))
-  return promise
 }

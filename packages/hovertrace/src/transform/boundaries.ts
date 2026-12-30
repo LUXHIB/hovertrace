@@ -1,5 +1,6 @@
 import { types as t, type NodePath } from '@babel/core'
 import type { Builder } from './builder.ts'
+import { LIBRARIES, type Library } from './libraries.ts'
 
 const isServerFile = (program: NodePath<t.Program>) =>
   program.node.directives.some(({ value }) => value.value === 'use server')
@@ -10,9 +11,14 @@ function importSource(path: NodePath, name: string): string | undefined {
   return t.isImportDeclaration(declaration) ? declaration.source.value : undefined
 }
 
-function isZustandCreate(path: NodePath, callee: t.Node): boolean {
-  if (t.isCallExpression(callee) && callee.arguments.length === 0) return isZustandCreate(path, callee.callee)
-  return t.isIdentifier(callee, { name: 'create' }) && importSource(path, 'create') === 'zustand'
+function libraryOf(path: NodePath, callee: t.Node): Library | undefined {
+  if (!t.isIdentifier(callee)) return undefined
+  const binding = path.scope.getBinding(callee.name)?.path.node
+  const imported = t.isImportSpecifier(binding)
+    ? t.isIdentifier(binding.imported) ? binding.imported.name : binding.imported.value
+    : callee.name
+  const source = importSource(path, callee.name)
+  return LIBRARIES.find(({ name, from }) => name === imported && (!from || (source !== undefined && from.test(source))))
 }
 
 function jsonMethod(path: NodePath, callee: t.Node): 'parse' | 'stringify' | undefined {
@@ -25,6 +31,12 @@ function jsonMethod(path: NodePath, callee: t.Node): 'parse' | 'stringify' | und
 export function rewriteBoundaries(program: NodePath<t.Program>, { call }: Builder, actionModules: ReadonlySet<string>) {
   const done = new WeakSet<t.Node>()
   program.traverse({
+    NewExpression(path) {
+      if (done.has(path.node)) return
+      done.add(path.node)
+      const library = libraryOf(path, path.node.callee)
+      if (library?.traces === 'instance') path.replaceWith(call(library.runtime, path.node))
+    },
     CallExpression(path) {
       const { callee, arguments: args } = path.node
       if (done.has(path.node)) return
@@ -32,8 +44,14 @@ export function rewriteBoundaries(program: NodePath<t.Program>, { call }: Builde
       const json = jsonMethod(path, callee)
       if (json) {
         path.node.callee = call(json).callee
-      } else if (isZustandCreate(path, callee) && t.isExpression(args[0])) {
-        args[0] = call('store', args[0])
+        return
+      }
+      const curried = t.isCallExpression(callee) && callee.arguments.length === 0
+      const library = libraryOf(path, curried ? callee.callee : callee)
+      if (library?.traces === 'result' && !curried) {
+        path.replaceWith(call(library.runtime, path.node))
+      } else if (library?.traces === 'argument' && t.isExpression(args[0])) {
+        args[0] = call(library.runtime, args[0])
       } else if (t.isIdentifier(callee) && actionModules.has(importSource(path, callee.name) ?? '')) {
         path.replaceWith(call('action', path.node))
       }

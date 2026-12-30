@@ -118,7 +118,7 @@ export function createPanel() {
     gaps.rel = 'noreferrer'
     display(target, [
       ['No source found', [
-        element('p', 'Hovertrace follows Prisma queries and live messages. Values from another database or an outside API, and values written in your code, have no source to show yet.'),
+        element('p', 'Hovertrace follows Prisma and Drizzle queries and live messages. Values from another database or an outside API, and values written in your code, have no source to show yet.'),
         element('p', gaps),
       ]],
       ['Code', codeList([location])],

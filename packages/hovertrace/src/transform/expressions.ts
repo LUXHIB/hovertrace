@@ -38,13 +38,6 @@ export function rewriteExpressions(program: NodePath<t.Program>, builder: Builde
     call('property', origins, t.stringLiteral(key), thunk(value), location(value))
 
   program.traverse({
-    NewExpression: {
-      exit(path) {
-        if (done.has(path.node) || !t.isIdentifier(path.node.callee, { name: 'PrismaClient' })) return
-        done.add(path.node)
-        path.replaceWith(call('prisma', path.node))
-      },
-    },
     MemberExpression: {
       exit(path) {
         const { object, property: key, computed } = path.node

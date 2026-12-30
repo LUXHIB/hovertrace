@@ -1,10 +1,11 @@
 {
   "name": "hovertrace",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Hover over any value in a Next.js app to see the code, API and database columns it came from.",
   "keywords": [
     "nextjs",
     "prisma",
+    "drizzle",
     "devtools",
     "debugging",
     "data-lineage"
@@ -64,6 +65,7 @@
     "@types/babel__core": "^7.20.5",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
+    "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",

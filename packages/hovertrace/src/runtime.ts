@@ -6,7 +6,9 @@ import { save } from './store.ts'
 export { argument, object, property, spread } from './objects.ts'
 export { action, returned, selected, sent, state, stateReads, store } from './boundaries.ts'
 export { parse, stringify } from './json.ts'
-export { all, prisma, resultOf, settled } from './prisma.ts'
+export { drizzle } from './drizzle.ts'
+export { prisma } from './prisma.ts'
+export { all, resultOf, settled } from './promises.ts'
 export { box, from, length, merge, passthrough, reference } from './reads.ts'
 
 export function locations(file: string, label: string, lines: [number, string][]): CodeLocation[] {

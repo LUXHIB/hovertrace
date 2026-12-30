@@ -102,7 +102,7 @@ export function planSetup(root: string): Plan {
   const middleware = firstExisting(root, [`${source}proxy.ts`, `${source}proxy.js`, `${source}middleware.ts`, `${source}middleware.js`])
   if (middleware) plan.notes.push(`If ${middleware} requires sign-in, let /api/hovertrace/* through during development.`)
   if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
-  if (!packages['@prisma/client']) plan.notes.push('Prisma was not found. Without it, only WebSocket and server-sent event messages show a source so far.')
+  if (!packages['@prisma/client'] && !packages['drizzle-orm']) plan.notes.push('Prisma and Drizzle were not found. Without one of them, only WebSocket and server-sent event messages show a source so far.')
   if (scripts.dev?.includes('--webpack')) plan.notes.push('Your dev script uses --webpack. Hovertrace only works with Turbopack, so remove that flag.')
   return plan
 }
