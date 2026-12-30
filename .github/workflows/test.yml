@@ -1,0 +1,35 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: ls -d /usr/lib/postgresql/*/bin | tail -1 >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: cp shop/.env.example shop/.env
+      - run: pnpm db:init
+      - run: |
+          pnpm db > /tmp/postgres.log 2>&1 &
+          timeout 30 sh -c 'until pg_isready -h 127.0.0.1 -p 54329; do sleep 1; done'
+      - run: pnpm bootstrap
+      - run: pnpm test
+      - run: pnpm typecheck
+      - run: pnpm test:browser
+      - run: pnpm test:production

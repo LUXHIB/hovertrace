@@ -1,0 +1,24 @@
+name: Wrong or missing trace
+description: A value shows the wrong source, or none
+labels: [trace]
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: The smallest component and query that shows the problem. Remove private data.
+      render: tsx
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What should the panel show, and what does it show?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Next.js, React and Prisma versions
+    validations:
+      required: true
