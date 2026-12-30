@@ -13,6 +13,10 @@ export default async function LimitsPage() {
   const total = await getTotal(1042)
   const [raw] = await prisma.$queryRaw<{ city: string }[]>`SELECT city FROM customers WHERE id = 7`
   const order = await prisma.order.findUniqueOrThrow({ where: { id: 1042 } })
+  const paidStatus = await prisma.$transaction(async (tx) => {
+    const paid = await tx.order.findUniqueOrThrow({ where: { id: 1042 } })
+    return paid.status
+  })
   const copy = JSON.parse(JSON.stringify(order)) as typeof order
 
   return (
@@ -23,6 +27,8 @@ export default async function LimitsPage() {
         <dd id="async-number">{total}</dd>
         <dt>Raw SQL</dt>
         <dd id="raw-sql">{raw?.city}</dd>
+        <dt>Read in a transaction</dt>
+        <dd id="transaction">{paidStatus}</dd>
         <dt>Copied through JSON</dt>
         <dd id="json-copy">{copy.status}</dd>
         <dt>Number kept in React state</dt>

@@ -35,8 +35,21 @@ export const pages: Record<string, Expected> = {
   '/limits': {
     '#async-number': total,
     '#raw-sql': ['raw SQL.city'],
+    '#transaction': ['orders.status'],
     '#json-copy': ['orders.status'],
     '#state-number span': ['count(orders)'],
+  },
+  '/drizzle': {
+    '#drizzle-total .money': total,
+    '#drizzle-related': ['customers.full_name'],
+    '#drizzle-joined': ['customers.full_name'],
+    '#drizzle-sum': ['sum(order_items.quantity)'],
+    '#drizzle-count': ['count(orders)'],
+    '#drizzle-raw': ['raw SQL.city'],
+    '#drizzle-transaction': ['orders.status'],
+    '#ship-city': ['customers.city'],
+    '#ship-cost': ['orders.shipping_cents'],
+    '#ship-status': ['orders.status'],
   },
   '/live': {
     '#live-1 .name': ['order_items.product_name'],

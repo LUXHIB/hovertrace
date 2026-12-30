@@ -77,7 +77,7 @@ test('the panel follows a live price while hovering', async () => {
 test('the panel says when a value has no source', async () => {
   const { page, errors } = await open('/limits', { '#no-source': [] })
   await hover(page, '#no-source')
-  assert.match((await section(page, 'No source found').textContent())!, /Prisma queries and live messages/)
+  assert.match((await section(page, 'No source found').textContent())!, /Prisma and Drizzle queries and live messages/)
   assert.match((await section(page, 'Code').textContent())!, /app\/limits\/page\.tsx:\d+.*RETURNS_WINDOW/)
   assert.deepEqual(errors, [])
   await page.close()
