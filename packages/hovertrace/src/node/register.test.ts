@@ -5,7 +5,9 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
+import { probe } from '../doctor/live.ts'
 import { textId } from '../store.ts'
+import { VERSION } from '../version.ts'
 
 const pkg = resolve(import.meta.dirname, '../..')
 const tsx = join(dirname(createRequire(import.meta.url).resolve('tsx/package.json')), 'dist/cli.mjs')
@@ -97,6 +99,8 @@ createServer((_request, response) => response.end('app')).listen(0, '127.0.0.1',
     assert.equal(local.status, 200)
     assert.deepEqual(await local.json(), [])
     assert.equal(local.headers.get('access-control-allow-origin'), 'http://localhost:5173')
+    assert.equal(local.headers.get('x-hovertrace-version'), VERSION)
+    assert.deepEqual(await probe(`http://127.0.0.1:${port}`), { result: 'traced', version: VERSION })
     const other = await fetch(url, { headers: { origin: 'https://example.com' } })
     assert.equal(other.headers.get('access-control-allow-origin'), null)
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/hovertrace/unknown`)).status, 404)

@@ -2,13 +2,17 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { doctor, formatReport } from './doctor/index.ts'
 import { planSetup, SetupError, type Plan } from './init/project.ts'
 
 const USAGE = `Usage: hovertrace init [--dry-run]
+       hovertrace doctor [--url <dev server address>]
 
-Sets up Hovertrace in the Next.js app, Vite app or Node server in this folder.
+  init     sets up Hovertrace in the Next.js app, Vite app or Node server in this folder
+  doctor   checks the setup in this folder and says how to fix each problem
 
-  --dry-run  show what would change without changing anything`
+  --dry-run  show what init would change without changing anything
+  --url      also check that the dev server at this address answers Hovertrace`
 
 function install({ packageManager }: Plan, root: string) {
   const args = [packageManager === 'npm' ? 'install' : 'add', 'hovertrace']
@@ -44,15 +48,36 @@ function init(root: string, dryRun: boolean) {
   }
 }
 
-const [command, ...flags] = process.argv.slice(2)
-if (command !== 'init' || flags.some((flag) => flag !== '--dry-run')) {
-  console.log(USAGE)
-  process.exitCode = command === undefined || command === '--help' || flags.includes('--help') ? 0 : 1
-} else {
+function doctorFlags(flags: string[]): { url?: string } | null {
+  const [flag, value, ...rest] = flags
+  if (flag === undefined) return {}
+  if (rest.length > 0) return null
+  if (flag === '--url' && value) return { url: value }
+  if (flag.startsWith('--url=') && flag.length > 6 && value === undefined) return { url: flag.slice(6) }
+  return null
+}
+
+async function main([command, ...flags]: string[]) {
+  const options = command === 'doctor' ? doctorFlags(flags) : null
+  const isInit = command === 'init' && flags.every((flag) => flag === '--dry-run')
+  if (!isInit && !options) {
+    console.log(USAGE)
+    process.exitCode = command === undefined || command === '--help' || flags.includes('--help') ? 0 : 1
+    return
+  }
+  const root = process.cwd()
   try {
-    init(process.cwd(), flags.includes('--dry-run'))
+    if (options) {
+      const result = await doctor(root, options)
+      console.log(formatReport(result, root))
+      process.exitCode = result.problems > 0 ? 1 : 0
+    } else {
+      init(root, flags.includes('--dry-run'))
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1
   }
 }
+
+await main(process.argv.slice(2))
