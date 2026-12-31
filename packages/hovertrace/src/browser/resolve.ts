@@ -9,14 +9,21 @@ export interface Origins {
 }
 
 const requests = new Map<string, Promise<Read[] | Trace>>()
+/** Other servers that could not be reached, such as an untraced live server, so new messages don't ask again. */
+const unreachable = new Set<string>()
 
 function find(id: string, origin = ''): Promise<Read[] | Trace> {
   const local = load(id)
   if (local) return Promise.resolve(local)
+  if (unreachable.has(origin)) return Promise.reject(new Error('This server is not traced.'))
   const url = `${origin}/api/hovertrace/${id}`
   const known = requests.get(url)
   if (known) return known
-  const request = fetch(url).then((response) => {
+  const asked = fetch(url).catch((error: unknown) => {
+    if (origin) unreachable.add(origin)
+    throw error
+  })
+  const request = asked.then((response) => {
     if (!response.ok) throw new Error('This trace has expired. Reload the page.')
     return response.json() as Promise<Read[] | Trace>
   })
