@@ -90,3 +90,36 @@ test('the panel says when a trace cannot be loaded', async () => {
   assert.match((await section(page, 'Trace not loaded').textContent())!, /Reload the page/)
   await page.close()
 })
+
+test('database values show the SQL that read them, collapsed and without parameter values', async () => {
+  for (const [path, selector, table] of [['/orders/1042', '#ship-status', 'orders'], ['/drizzle', '#drizzle-related', 'orders']] as const) {
+    const { page, errors } = await open(path, { [selector]: [] })
+    await hover(page, selector)
+    const query = section(page, 'Database').locator('details').first()
+    assert.equal(await query.evaluate((details: HTMLDetailsElement) => details.open), false)
+    assert.match((await query.locator('summary').textContent())!, new RegExp(`^SELECT ${table}\\s*[\\d.]+ ms`, 'i'))
+    const sql = (await query.locator('pre').textContent())!
+    assert.match(sql, new RegExp(`from "(public"\\.")?${table}"`, 'i'))
+    assert.match(sql, /\$1/)
+    assert.doesNotMatch(sql, /1042/)
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+})
+
+test('code links open in the editor picked in the panel, and the choice is remembered', async () => {
+  const { page } = await open('/orders/1042', { '#ship-status': [] })
+  await hover(page, '#ship-status')
+  const picker = page.locator('.hovertrace footer select')
+  const link = section(page, 'Code').locator('a').first()
+  assert.equal(await picker.inputValue(), 'vscode')
+  assert.match((await link.getAttribute('href'))!, /^vscode:\/\/file\/.+:\d+$/)
+  await picker.selectOption('cursor')
+  assert.match((await link.getAttribute('href'))!, /^cursor:\/\/file\//)
+  await page.reload()
+  await page.locator('#ship-status').waitFor()
+  await hover(page, '#ship-status')
+  assert.equal(await picker.inputValue(), 'cursor')
+  assert.match((await section(page, 'Code').locator('a').first().getAttribute('href'))!, /^cursor:\/\/file\//)
+  await page.close()
+})
