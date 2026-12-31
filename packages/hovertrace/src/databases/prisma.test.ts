@@ -55,6 +55,7 @@ function fakeClient() {
       findUniqueOrThrow: ({ id }: { id: number }) => lazy(() => batched(`SELECT id FROM orders WHERE id = $1 -- ${id}`, { id, status: 'paid' })),
       count: () => lazy(() => run('SELECT COUNT(*) FROM orders', 3)),
     },
+    $executeRaw: () => lazy(() => run("UPDATE orders SET note = 'seen' WHERE id = 1042", 1)),
     $transaction: (work: unknown) =>
       Array.isArray(work)
         ? Promise.all(work.map((query) => (query as Record<symbol, () => Promise<unknown>>)[REQUEST]!()))
@@ -169,4 +170,17 @@ test('passes a failed batch $transaction through unchanged', async () => {
   const failure = new Error('transaction failed')
   const client = prisma({ ...fake, $transaction: (_work: unknown) => Promise.reject(failure) })
   await assert.rejects(client.$transaction([client.order.findUniqueOrThrow({ id: 1042 })]), failure)
+})
+
+test('drops the SQL of a traced query batched with an untraced one', async () => {
+  const client = prisma(fakeClient())
+  const [order, updated] = (await client.$transaction([
+    client.order.findUniqueOrThrow({ id: 1042 }),
+    client.$executeRaw(),
+  ])) as [Row, number]
+  assert.equal(order.status, 'paid')
+  assert.equal(updated, 1)
+  const read = getLookup(order)?.('status')[0]
+  assert.ok(read?.kind === 'database' && read.table === 'orders' && read.column === 'order_status' && read.rowId === '1042')
+  assert.deepEqual(sqlAt(order, 'status'), [])
 })

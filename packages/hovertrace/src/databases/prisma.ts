@@ -168,8 +168,9 @@ function wrapPromise(promise: object, wrap: (value: unknown) => unknown, log: Qu
 
 /**
  * A batch $transaction([...]) executes each query's internal request itself, so the labelling in `then` never runs.
- * Hand Prisma the original queries and label each result the way awaiting it on its own would have. The SQL of a
- * batch with several traced queries cannot be attributed to one of them, so it is dropped, as for batched findUnique.
+ * Hand Prisma the original queries and label each result the way awaiting it on its own would have. SQL is kept
+ * only for a batch holding a single query: with companions, traced or not (a raw $executeRaw is unwrapped), a
+ * statement cannot be attributed to one query, so it is dropped, as for batched findUnique.
  */
 function batchTransaction(member: Callable, target: object, work: unknown[], options: unknown[]): unknown {
   const queries = work.map((query) => (isObject(query) ? tracedQueries.get(query) : undefined))
@@ -178,7 +179,7 @@ function batchTransaction(member: Callable, target: object, work: unknown[], opt
   const originals = work.map((query, index) => queries[index]?.original ?? query)
   const start = () => member.call(target, originals, ...options) as Promise<unknown>
   const running =
-    traced.length === 1
+    traced.length === 1 && work.length === 1
       ? observe(traced[0]!.log, true, start)
       : (traced.forEach((query) => ignoreQueries(query.log)), withQueryLog(queryLog(), start))
   const result = running.then((results) =>
