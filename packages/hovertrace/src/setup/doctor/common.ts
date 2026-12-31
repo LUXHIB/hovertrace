@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { findPackageManager, hasDatabase, installedVersion, type Kind, type Package } from '../detect.ts'
-import { VERSION } from '../version.ts'
+import { VERSION } from '../../version.ts'
 import type { Checks } from './checks.ts'
 
 function addCommand(root: string) {

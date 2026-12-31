@@ -1,12 +1,12 @@
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { loadEnv, type Plugin, type ResolvedConfig } from 'vite'
-import { configuredEditor, type HovertraceOptions } from './editors.ts'
-import { load } from './store.ts'
-import { instrument } from './transform.ts'
-import { VERSION } from './version.ts'
+import { configuredEditor, type HovertraceOptions } from '../browser/editors.ts'
+import { load } from '../tracing/store.ts'
+import { instrument } from '../transform/index.ts'
+import { VERSION } from '../version.ts'
 
-export type { Editor, HovertraceOptions } from './editors.ts'
+export type { Editor, HovertraceOptions } from '../browser/editors.ts'
 
 const ROUTE = /^\/api\/hovertrace\/([^/?#]+)/
 

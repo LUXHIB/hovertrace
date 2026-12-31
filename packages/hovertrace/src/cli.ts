@@ -2,8 +2,8 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { doctor, formatReport } from './doctor/index.ts'
-import { planSetup, SetupError, type Plan } from './init/project.ts'
+import { doctor, formatReport } from './setup/doctor/index.ts'
+import { planSetup, SetupError, type Plan } from './setup/init/project.ts'
 
 const USAGE = `Usage: hovertrace init [--dry-run]
        hovertrace doctor [--url <dev server address>]

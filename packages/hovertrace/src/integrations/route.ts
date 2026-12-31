@@ -1,5 +1,5 @@
-import { load } from './store.ts'
-import { VERSION } from './version.ts'
+import { load } from '../tracing/store.ts'
+import { VERSION } from '../version.ts'
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   if (process.env.NODE_ENV !== 'development') return new Response(null, { status: 404 })

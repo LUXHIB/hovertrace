@@ -51,65 +51,7 @@ importers:
         specifier: ^8.4.6
         version: 8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)
 
-  rr-shop:
-    dependencies:
-      '@react-router/node':
-        specifier: ^7.18.8
-        version: 7.18.8(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3)
-      '@react-router/serve':
-        specifier: ^7.18.8
-        version: 7.18.8(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3)
-      drizzle-orm:
-        specifier: ^0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.4.3)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))(typescript@5.9.3))(@types/pg@8.23.1)(mysql2@3.24.4(@types/node@22.20.8))(pg@8.23.1)(postgres@3.4.7)(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))
-      isbot:
-        specifier: ^5.1.36
-        version: 5.2.11
-      pg:
-        specifier: ^8.23.1
-        version: 8.23.1
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
-      react-router:
-        specifier: ^7.18.8
-        version: 7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-    devDependencies:
-      '@react-router/dev':
-        specifier: ^7.18.8
-        version: 7.18.8(@react-router/serve@7.18.8(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3))(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(tsx@4.23.18)(typescript@5.9.3)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18))
-      '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.8
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
-      '@types/react':
-        specifier: ^19.0.0
-        version: 19.3.4
-      '@types/react-dom':
-        specifier: ^19.0.0
-        version: 19.3.0(@types/react@19.3.4)
-      hovertrace:
-        specifier: workspace:*
-        version: link:../packages/hovertrace
-      playwright-core:
-        specifier: ^1.66.1
-        version: 1.66.1
-      tsx:
-        specifier: ^4.20.0
-        version: 4.23.18
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vite:
-        specifier: ^8.4.6
-        version: 8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)
-
-  shop:
+  test-apps/next-shop:
     dependencies:
       '@fontsource-variable/instrument-sans':
         specifier: ^6.0.1
@@ -125,7 +67,7 @@ importers:
         version: 0.45.4(@electric-sql/pglite@0.4.3)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))(typescript@5.9.3))(@types/pg@8.23.1)(mysql2@3.24.4(@types/node@22.20.8))(pg@8.23.1)(postgres@3.4.7)(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))
       hovertrace:
         specifier: workspace:*
-        version: link:../packages/hovertrace
+        version: link:../../packages/hovertrace
       next:
         specifier: 16.5.3
         version: 16.5.3(@babel/core@7.29.21)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -170,7 +112,65 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
-  start-shop:
+  test-apps/rr-shop:
+    dependencies:
+      '@react-router/node':
+        specifier: ^7.18.8
+        version: 7.18.8(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3)
+      '@react-router/serve':
+        specifier: ^7.18.8
+        version: 7.18.8(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3)
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.4.3)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))(typescript@5.9.3))(@types/pg@8.23.1)(mysql2@3.24.4(@types/node@22.20.8))(pg@8.23.1)(postgres@3.4.7)(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))
+      isbot:
+        specifier: ^5.1.36
+        version: 5.2.11
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-router:
+        specifier: ^7.18.8
+        version: 7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@react-router/dev':
+        specifier: ^7.18.8
+        version: 7.18.8(@react-router/serve@7.18.8(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3))(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(tsx@4.23.18)(typescript@5.9.3)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18))
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
+      hovertrace:
+        specifier: workspace:*
+        version: link:../../packages/hovertrace
+      playwright-core:
+        specifier: ^1.66.1
+        version: 1.66.1
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.18
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^8.4.6
+        version: 8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)
+
+  test-apps/start-shop:
     dependencies:
       '@tanstack/react-router':
         specifier: 1.172.1
@@ -208,7 +208,7 @@ importers:
         version: 6.4.0(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18))
       hovertrace:
         specifier: workspace:*
-        version: link:../packages/hovertrace
+        version: link:../../packages/hovertrace
       playwright-core:
         specifier: ^1.66.1
         version: 1.66.1
@@ -222,7 +222,7 @@ importers:
         specifier: ^8.4.6
         version: 8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)
 
-  vite-shop:
+  test-apps/vite-shop:
     dependencies:
       react:
         specifier: 19.3.1
@@ -266,7 +266,7 @@ importers:
         version: 4.13.28
       hovertrace:
         specifier: workspace:*
-        version: link:../packages/hovertrace
+        version: link:../../packages/hovertrace
       pg:
         specifier: ^8.23.1
         version: 8.23.1

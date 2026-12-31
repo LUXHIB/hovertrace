@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { VERSION } from '../version.ts'
+import { VERSION } from '../../version.ts'
 import { doctor, formatReport, type DoctorResult } from './index.ts'
 import { normalizeUrl, probe } from './live.ts'
 import { readViteConfig } from './vite-config.ts'
@@ -211,14 +211,14 @@ test('reads dev server addresses', () => {
 })
 
 test('route, Vite plugin and package agree on the version header', async () => {
-  const { version } = JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')) as { version: string }
+  const { version } = JSON.parse(readFileSync(join(import.meta.dirname, '../../../package.json'), 'utf8')) as { version: string }
   assert.equal(VERSION, version)
 
   const env = process.env as Record<string, string | undefined>
   const environment = env.NODE_ENV
   env.NODE_ENV = 'development'
   try {
-    const { GET } = await import('../route.ts')
+    const { GET } = await import('../../integrations/route.ts')
     const response = await GET(new Request('http://x/api/hovertrace/doctor-check'), { params: Promise.resolve({ id: 'doctor-check' }) })
     assert.equal(response.status, 404)
     assert.equal(response.headers.get('x-hovertrace-version'), VERSION)
@@ -227,7 +227,7 @@ test('route, Vite plugin and package agree on the version header', async () => {
     else env.NODE_ENV = environment
   }
 
-  const { hovertrace } = await import('../vite.ts')
+  const { hovertrace } = await import('../../integrations/vite.ts')
   type Middleware = (request: { url: string }, response: { statusCode: number; setHeader(name: string, value: string): void; end(body: string): void }, next: () => void) => void
   let middleware: Middleware | undefined
   const plugin = hovertrace() as unknown as { configureServer(server: unknown): void }
@@ -240,7 +240,7 @@ test('route, Vite plugin and package agree on the version header', async () => {
 })
 
 test('the CLI exits with 1 when there are problems', () => {
-  const cli = join(import.meta.dirname, '../cli.js')
+  const cli = join(import.meta.dirname, '../../cli.js')
   const run = (root: string, ...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' })
   const good = run(project(server({ dev: 'tsx --import hovertrace/register src/index.ts' })), 'doctor')
   assert.equal(good.status, 0, good.stdout)

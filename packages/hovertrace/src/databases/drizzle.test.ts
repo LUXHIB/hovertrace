@@ -8,8 +8,8 @@ import { drizzle as postgres } from 'drizzle-orm/pg-proxy'
 import { sqliteTable, integer as sqliteInteger, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { drizzle as sqlite } from 'drizzle-orm/sqlite-proxy'
 import { drizzle } from './drizzle.ts'
-import { settled } from './promises.ts'
-import { getArrayReads, getLookup, type Read } from './reads.ts'
+import { settled } from '../tracing/promises.ts'
+import { getArrayReads, getLookup, type Read } from '../tracing/reads.ts'
 
 const customers = pgTable('customers', { id: integer().primaryKey(), fullName: text('full_name').notNull(), tags: jsonb() })
 const orders = pgTable('orders', { id: integer().primaryKey(), customerId: integer('customer_id').notNull(), status: text().notNull() })

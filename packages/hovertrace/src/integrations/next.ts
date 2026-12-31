@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import type { NextConfig } from 'next'
-import { configuredEditor, type HovertraceOptions } from './editors.ts'
+import { configuredEditor, type HovertraceOptions } from '../browser/editors.ts'
 
-export type { Editor, HovertraceOptions } from './editors.ts'
+export type { Editor, HovertraceOptions } from '../browser/editors.ts'
 
 type ConfigFunction = (...args: never[]) => NextConfig | Promise<NextConfig>
 type WebpackFunction = NonNullable<NextConfig['webpack']>

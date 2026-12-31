@@ -1,5 +1,5 @@
 import { DEFAULT_EDITOR, EDITORS, editorUrl, isEditor, type Editor } from './editors.ts'
-import type { CodeLocation } from './reads.ts'
+import type { CodeLocation } from '../tracing/reads.ts'
 import type { Origins } from './resolve.ts'
 import { codeList, databaseList, earlierList, element, messageList, type Earlier } from './sections.ts'
 

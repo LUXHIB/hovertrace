@@ -1,5 +1,5 @@
-import type { CodeLocation, DatabaseRead, MessageRead, Read, Trace } from './reads.ts'
-import { load } from './store.ts'
+import type { CodeLocation, DatabaseRead, MessageRead, Read, Trace } from '../tracing/reads.ts'
+import { load } from '../tracing/store.ts'
 
 export interface Origins {
   messages: MessageRead[]

@@ -1,9 +1,9 @@
 import http from 'node:http'
 import https from 'node:https'
-import { collect } from '../objects.ts'
-import { shared } from '../shared.ts'
-import { load, save, textId } from '../store.ts'
-import { VERSION } from '../version.ts'
+import { collect } from '../../tracing/objects.ts'
+import { shared } from '../../tracing/shared.ts'
+import { load, save, textId } from '../../tracing/store.ts'
+import { VERSION } from '../../version.ts'
 
 const ROUTE = /^\/api\/hovertrace\/([^/?#]+)/
 const MAX_TEXT = 2_000_000

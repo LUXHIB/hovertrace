@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import type { NextConfig } from 'next'
-import { withHovertrace } from '../next.ts'
+import { withHovertrace } from '../../integrations/next.ts'
 import { editConfig, editEntry, editLayout, editViteConfig } from './edit.ts'
 import { planSetup } from './project.ts'
 

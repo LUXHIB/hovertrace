@@ -4,15 +4,15 @@
   "type": "module",
   "scripts": {
     "build:tracer": "pnpm --filter hovertrace build",
-    "db": "pnpm --filter shop db",
-    "db:init": "pnpm --filter shop db:init",
-    "bootstrap": "pnpm build:tracer && pnpm --filter shop db:setup",
-    "dev": "pnpm --filter shop dev",
-    "live": "pnpm --filter shop live",
+    "db": "pnpm --filter next-shop db",
+    "db:init": "pnpm --filter next-shop db:init",
+    "bootstrap": "pnpm build:tracer && pnpm --filter next-shop db:setup",
+    "dev": "pnpm --filter next-shop dev",
+    "live": "pnpm --filter next-shop live",
     "test": "pnpm build:tracer && pnpm --filter hovertrace test",
     "typecheck": "pnpm -r typecheck",
-    "test:browser": "pnpm --filter shop test:browser && pnpm --filter vite-shop test:browser && pnpm --filter rr-shop test:browser && pnpm --filter start-shop test:browser",
-    "test:production": "pnpm --filter shop build && pnpm --filter shop test:production && pnpm --filter vite-shop test:production && pnpm --filter rr-shop test:production && pnpm --filter start-shop test:production"
+    "test:browser": "pnpm --filter next-shop test:browser && pnpm --filter vite-shop test:browser && pnpm --filter rr-shop test:browser && pnpm --filter start-shop test:browser",
+    "test:production": "pnpm --filter next-shop build && pnpm --filter next-shop test:production && pnpm --filter vite-shop test:production && pnpm --filter rr-shop test:production && pnpm --filter start-shop test:production"
   },
   "license": "MIT",
   "packageManager": "pnpm@10.18.0",

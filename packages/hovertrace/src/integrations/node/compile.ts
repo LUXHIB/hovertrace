@@ -1,6 +1,6 @@
 import { transformSync } from '@babel/core'
 import { createRequire } from 'node:module'
-import { instrument } from '../transform.ts'
+import { instrument } from '../../transform/index.ts'
 
 const { resolve } = createRequire(import.meta.url)
 const typescript = resolve('@babel/plugin-transform-typescript')

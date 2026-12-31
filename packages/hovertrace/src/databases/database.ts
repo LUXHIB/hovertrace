@@ -1,5 +1,5 @@
-import { isPlainObject, setArrayReads, track, type DatabaseQuery, type DatabaseRead, type Read } from './reads.ts'
-import { shared } from './shared.ts'
+import { isPlainObject, setArrayReads, track, type DatabaseQuery, type DatabaseRead, type Read } from '../tracing/reads.ts'
+import { shared } from '../tracing/shared.ts'
 
 const MAX_SQL = 2000
 const MAX_QUERIES = 20

@@ -5,7 +5,7 @@ import { getLookup, track, type DatabaseRead, type Read, type Trace } from './re
 import * as element from './element.ts'
 import * as runtime from './runtime.ts'
 import { contentId, load } from './store.ts'
-import { instrument } from './transform.ts'
+import { instrument } from '../transform/index.ts'
 
 type Module = Record<'loader' | 'read' | 'Order', (...args: never[]) => unknown>
 

@@ -1,7 +1,7 @@
 import { databaseQuery, databaseRead, display, replaceMethod as replace, timed, traceRawRows, trackJson } from './database.ts'
-import { promises, throughCallback } from './promises.ts'
-import { isPlainObject, setArrayReads, track, type DatabaseQuery, type DatabaseRead, type Read } from './reads.ts'
-import { shared } from './shared.ts'
+import { promises, throughCallback } from '../tracing/promises.ts'
+import { isPlainObject, setArrayReads, track, type DatabaseQuery, type DatabaseRead, type Read } from '../tracing/reads.ts'
+import { shared } from '../tracing/shared.ts'
 
 const TABLE_NAME = Symbol.for('drizzle:Name')
 const ORIGINAL_NAME = Symbol.for('drizzle:OriginalName')

@@ -5,11 +5,11 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
-import { probe } from '../doctor/live.ts'
-import { textId } from '../store.ts'
-import { VERSION } from '../version.ts'
+import { probe } from '../../setup/doctor/live.ts'
+import { textId } from '../../tracing/store.ts'
+import { VERSION } from '../../version.ts'
 
-const pkg = resolve(import.meta.dirname, '../..')
+const pkg = resolve(import.meta.dirname, '../../..')
 const tsx = join(dirname(createRequire(import.meta.url).resolve('tsx/package.json')), 'dist/cli.mjs')
 const RUNNERS = {
   native: [process.execPath, '--experimental-strip-types', '--no-warnings'],

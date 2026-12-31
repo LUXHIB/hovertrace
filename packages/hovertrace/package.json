@@ -32,33 +32,33 @@
   },
   "exports": {
     "./next": {
-      "types": "./dist/next.d.ts",
-      "default": "./dist/next.js"
+      "types": "./dist/integrations/next.d.ts",
+      "default": "./dist/integrations/next.js"
     },
     "./runtime": {
-      "types": "./dist/runtime.d.ts",
-      "default": "./dist/runtime.js"
+      "types": "./dist/tracing/runtime.d.ts",
+      "default": "./dist/tracing/runtime.js"
     },
     "./element": {
-      "types": "./dist/element.d.ts",
-      "default": "./dist/element.js"
+      "types": "./dist/tracing/element.d.ts",
+      "default": "./dist/tracing/element.js"
     },
     "./inspector": {
-      "types": "./dist/inspector.d.ts",
-      "default": "./dist/inspector.js"
+      "types": "./dist/browser/inspector.d.ts",
+      "default": "./dist/browser/inspector.js"
     },
     "./route": {
-      "types": "./dist/route.d.ts",
-      "default": "./dist/route.js"
+      "types": "./dist/integrations/route.d.ts",
+      "default": "./dist/integrations/route.js"
     },
-    "./loader": "./dist/loader.js",
+    "./loader": "./dist/integrations/loader.js",
     "./vite": {
-      "types": "./dist/vite.d.ts",
-      "default": "./dist/vite.js"
+      "types": "./dist/integrations/vite.d.ts",
+      "default": "./dist/integrations/vite.js"
     },
     "./register": {
-      "types": "./dist/register.d.ts",
-      "default": "./dist/register.js"
+      "types": "./dist/integrations/register.d.ts",
+      "default": "./dist/integrations/register.js"
     }
   },
   "scripts": {

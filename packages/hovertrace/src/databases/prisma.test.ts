@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { prisma } from './prisma.ts'
-import { settled } from './promises.ts'
-import { getArrayReads, getLookup, type Read } from './reads.ts'
+import { settled } from '../tracing/promises.ts'
+import { getArrayReads, getLookup, type Read } from '../tracing/reads.ts'
 
 type Row = Record<string, unknown>
 const tick = () => new Promise((done) => setTimeout(done, 1))

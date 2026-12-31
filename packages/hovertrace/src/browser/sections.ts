@@ -1,4 +1,4 @@
-import type { CodeLocation, DatabaseRead, MessageRead } from './reads.ts'
+import type { CodeLocation, DatabaseRead, MessageRead } from '../tracing/reads.ts'
 
 export interface Earlier {
   text: string

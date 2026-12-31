@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement } from 'react'
 import ts from 'typescript'
-import { rememberMessage } from './json.ts'
-import { getLookup, track, type DatabaseRead } from './reads.ts'
-import * as element from './element.ts'
-import * as runtime from './runtime.ts'
-import { instrument } from './transform.ts'
+import { rememberMessage } from '../tracing/json.ts'
+import { getLookup, track, type DatabaseRead } from '../tracing/reads.ts'
+import * as element from '../tracing/element.ts'
+import * as runtime from '../tracing/runtime.ts'
+import { instrument } from './index.ts'
 
 function row<T extends Record<string, unknown>>(table: string, value: T): T {
   return track(value, (column): DatabaseRead[] => [

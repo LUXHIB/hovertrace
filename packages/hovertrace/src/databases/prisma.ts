@@ -2,9 +2,9 @@ import {
   databaseRead, display, ignoreQueries, queryLog, recordQuery, replaceMethod, timed, traceRawRows, trackJson, withQueryLog,
   type QueryLog,
 } from './database.ts'
-import { promises, throughCallback } from './promises.ts'
-import { isPlainObject, setArrayReads, track, type DatabaseQuery } from './reads.ts'
-import { shared } from './shared.ts'
+import { promises, throughCallback } from '../tracing/promises.ts'
+import { isPlainObject, setArrayReads, track, type DatabaseQuery } from '../tracing/reads.ts'
+import { shared } from '../tracing/shared.ts'
 
 interface Field {
   name: string

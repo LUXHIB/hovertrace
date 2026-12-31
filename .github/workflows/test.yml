@@ -23,7 +23,7 @@ jobs:
           cache: pnpm
       - run: ls -d /usr/lib/postgresql/*/bin | tail -1 >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
-      - run: cp shop/.env.example shop/.env
+      - run: cp test-apps/next-shop/.env.example test-apps/next-shop/.env
       - run: pnpm db:init
       - run: |
           pnpm db > /tmp/postgres.log 2>&1 &

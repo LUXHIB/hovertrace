@@ -14,8 +14,8 @@ You need Node 22 or later, pnpm, Postgres (`initdb` and `postgres` on your PATH)
 
 ```sh
 pnpm install
-cp shop/.env.example shop/.env
-pnpm db:init     # once: creates a private Postgres in shop/.pgdata
+cp test-apps/next-shop/.env.example test-apps/next-shop/.env
+pnpm db:init     # once: creates a private Postgres in test-apps/next-shop/.pgdata
 pnpm db          # keep running in its own terminal
 pnpm bootstrap   # builds Hovertrace, creates tables and sample data
 pnpm dev         # http://localhost:4478

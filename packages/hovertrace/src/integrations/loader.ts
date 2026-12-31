@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { instrument } from './transform.ts'
+import { instrument } from '../transform/index.ts'
 
 interface LoaderContext {
   resourcePath: string

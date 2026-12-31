@@ -1,10 +1,10 @@
 import { relative } from 'node:path'
 import { transformSync, type NodePath, type types as t } from '@babel/core'
-import { createBuilder } from './transform/builder.ts'
-import { findLoaders, rewriteAsyncResults, rewriteBoundaries, rewriteLoaders } from './transform/boundaries.ts'
-import { rewriteExpressions } from './transform/expressions.ts'
-import { normalizeFunctions } from './transform/functions.ts'
-import { rewriteVariables } from './transform/variables.ts'
+import { createBuilder } from './builder.ts'
+import { findLoaders, rewriteAsyncResults, rewriteBoundaries, rewriteLoaders } from './boundaries.ts'
+import { rewriteExpressions } from './expressions.ts'
+import { normalizeFunctions } from './functions.ts'
+import { rewriteVariables } from './variables.ts'
 
 export function instrument(
   source: string,
