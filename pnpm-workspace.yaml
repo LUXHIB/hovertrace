@@ -2,6 +2,8 @@ packages:
   - packages/*
   - shop
   - vite-shop
+  - rr-shop
+  - start-shop
 onlyBuiltDependencies:
   - prisma
   - '@prisma/engines'
