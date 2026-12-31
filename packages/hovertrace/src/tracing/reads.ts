@@ -57,6 +57,8 @@ export interface Box<T> {
 interface Frame {
   reads: Reads
   location: CodeLocation | undefined
+  /** Arrays from a source, such as query results, that the calculation used. */
+  arrays?: Set<unknown[]>
 }
 
 const MAX_MESSAGES = 100
@@ -64,6 +66,8 @@ const MAX_MESSAGES = 100
 const active = shared('active', () => ({ frame: null as Frame | null }))
 const lookups = shared('lookups', () => new WeakMap<object, Lookup>())
 const arrayReads = shared('arrayReads', () => new WeakMap<object, Read[]>())
+const derivedReads = shared('derivedArrayReads', () => new WeakMap<object, Read[]>())
+const assignments = shared('assigned', () => new WeakMap<object, Map<string, { value: unknown; reads: Read[] }>>())
 
 function identity(read: Read): string {
   if (read.kind === 'message') return `${read.source}|${read.path}|${read.labels.join('|')}|${read.receivedAt}`
@@ -109,24 +113,37 @@ export function absorb(reads: Iterable<Read> | undefined) {
   if (active.frame && reads) add(active.frame.reads, reads, active.frame.location)
 }
 
-function capture<T>(evaluate: () => T, location: CodeLocation | undefined): Box<T> {
+function capture<T>(evaluate: () => T, location: CodeLocation | undefined): Box<T> & { arrays?: Set<unknown[]> } {
   const parent = active.frame
   const current: Frame = { reads: new Map(), location }
   active.frame = current
   try {
     const value = evaluate()
-    return { value, reads: [...current.reads.values()] }
+    return { value, reads: [...current.reads.values()], arrays: current.arrays }
   } finally {
     active.frame = parent
   }
 }
 
+function useArray(value: unknown) {
+  if (active.frame && Array.isArray(value) && arrayReads.has(value)) (active.frame.arrays ??= new Set()).add(value)
+}
+
+/**
+ * An array computed from one source array of the same length, such as `rows.map(...)`, keeps that source's row count.
+ * Otherwise it keeps the values read while computing it, such as a filter's condition.
+ */
+function deriveArray(value: unknown[], reads: Read[], arrays: Set<unknown[]> | undefined) {
+  if (arrayReads.has(value)) return
+  const sources = [...(arrays ?? [])].filter((source) => source.length === value.length)
+  if (sources.length === 1) arrayReads.set(value, arrayReads.get(sources[0]!)!)
+  else if (reads.length > 0) derivedReads.set(value, merge(derivedReads.get(value), reads))
+}
+
 export function box<T>(evaluate: () => T, location: CodeLocation | undefined): Box<T> {
-  const result = capture(evaluate, location)
-  if (Array.isArray(result.value) && result.reads.length > 0) {
-    arrayReads.set(result.value, merge(arrayReads.get(result.value), result.reads))
-  }
-  return result
+  const { value, reads, arrays } = capture(evaluate, location)
+  if (Array.isArray(value)) deriveArray(value, reads, arrays)
+  return { value, reads }
 }
 
 export function passthrough<T>(evaluate: () => T, location: CodeLocation | undefined): T {
@@ -135,23 +152,41 @@ export function passthrough<T>(evaluate: () => T, location: CodeLocation | undef
   return value
 }
 
+/** Evaluates an if condition, keeping its reads for the values set inside the branch. */
+export function guard<T>(evaluate: () => T, location: CodeLocation | undefined): Box<T> {
+  const result = capture(evaluate, location)
+  absorb(result.reads)
+  return result
+}
+
 export function reference<T>(value: T, reads: Read[] | undefined): T {
   if (isScalar(value)) absorb(reads)
+  else useArray(value)
   return value
 }
 
 export function length(value: { length: number }): number {
-  if (typeof value === 'object' && value !== null) absorb(arrayReads.get(value))
+  if (typeof value === 'object' && value !== null) absorb(getArrayReads(value))
   return value.length
+}
+
+function assignedReads(owner: object, key: string): Read[] | undefined {
+  const entry = assignments.get(owner)?.get(key)
+  if (!entry) return undefined
+  const descriptor = Object.getOwnPropertyDescriptor(owner, key)
+  return descriptor && 'value' in descriptor && Object.is(descriptor.value, entry.value) ? entry.reads : []
 }
 
 export function track<T extends object>(target: T, lookup: Lookup): T {
   const overwritten = new Set<string>()
-  const current: Lookup = (key) => (overwritten.has(key) ? [] : lookup(key))
-  const proxy = new Proxy(target, {
+  const current: Lookup = (key) => assignedReads(proxy, key) ?? (overwritten.has(key) ? [] : lookup(key))
+  const proxy: T = new Proxy(target, {
     get(object, key) {
       const value: unknown = Reflect.get(object, key)
-      if (active.frame && typeof key === 'string' && isScalar(value)) absorb(current(key))
+      if (active.frame && typeof key === 'string') {
+        if (isScalar(value)) absorb(current(key))
+        else useArray(value)
+      }
       return value
     },
     set(object, key, value) {
@@ -168,15 +203,110 @@ export function setLookup(target: object, lookup: Lookup) {
 }
 
 export function getLookup(target: unknown): Lookup | undefined {
-  return typeof target === 'object' && target !== null ? lookups.get(target) : undefined
+  if (typeof target !== 'object' || target === null) return undefined
+  const lookup = lookups.get(target)
+  return lookup || !assignments.has(target) ? lookup : (key) => assignedReads(target, key) ?? []
 }
 
 export function setArrayReads(target: object, reads: Read[]) {
   arrayReads.set(target, reads)
+  derivedReads.delete(target)
 }
 
+/** Reads behind an array as a whole: its source, such as the query that returned it, or else what computed it. */
 export function getArrayReads(target: object): Read[] | undefined {
+  return arrayReads.get(target) ?? derivedReads.get(target)
+}
+
+/** Only the source of an array, not the values read while computing it, which say nothing about its rows once it leaves this process. */
+export function getSourceReads(target: object): Read[] | undefined {
   return arrayReads.get(target)
+}
+
+const OPERATORS: Record<string, (left: never, right: never) => unknown> = {
+  '+=': (a: number, b: number) => a + b,
+  '-=': (a: number, b: number) => a - b,
+  '*=': (a: number, b: number) => a * b,
+  '/=': (a: number, b: number) => a / b,
+  '%=': (a: number, b: number) => a % b,
+  '**=': (a: number, b: number) => a ** b,
+  '<<=': (a: number, b: number) => a << b,
+  '>>=': (a: number, b: number) => a >> b,
+  '>>>=': (a: number, b: number) => a >>> b,
+  '&=': (a: number, b: number) => a & b,
+  '|=': (a: number, b: number) => a | b,
+  '^=': (a: number, b: number) => a ^ b,
+}
+
+const isPrimitive = (value: unknown) => value === null || (typeof value !== 'object' && typeof value !== 'function' && typeof value !== 'symbol')
+
+function isAssignable(target: unknown): target is object {
+  if (Array.isArray(target)) return Object.getPrototypeOf(target) === Array.prototype
+  return isPlainObject(target)
+}
+
+function stored(target: object, key: string, operator: string, right: unknown): { value: unknown } | undefined {
+  if (operator === '=' || operator === '||=' || operator === '&&=' || operator === '??=') return { value: right }
+  const left: unknown = Object.getOwnPropertyDescriptor(target, key)?.value
+  if (!isPrimitive(left)) return undefined
+  if (operator === '++' || operator === '--') {
+    const step = typeof left === 'bigint' ? 1n : 1
+    const start = typeof left === 'bigint' ? left : Number(left)
+    return { value: operator === '++' ? (start as number) + (step as number) : (start as number) - (step as number) }
+  }
+  const apply = OPERATORS[operator]
+  if (!apply || !isPrimitive(right)) return undefined
+  try {
+    return { value: apply(left as never, right as never) }
+  } catch {
+    return undefined
+  }
+}
+
+function record(target: unknown, key: unknown, operator: string, right: unknown, reads: Read[]) {
+  if ((typeof key !== 'string' && typeof key !== 'number') || key === '__proto__' || !isAssignable(target)) return
+  const name = String(key)
+  const descriptor = Object.getOwnPropertyDescriptor(target, name)
+  if (descriptor && !('value' in descriptor)) return
+  const known = assignments.get(target)
+  const previous = operator === '=' ? [] : (getLookup(target)?.(name) ?? [])
+  const next = stored(target, name, operator, right)
+  const all = merge(previous, reads)
+  if (!next || (all.length === 0 && !known?.has(name) && !lookups.has(target))) {
+    known?.delete(name)
+    return
+  }
+  const entries = known ?? new Map<string, { value: unknown; reads: Read[] }>()
+  entries.set(name, { value: next.value, reads: all })
+  assignments.set(target, entries)
+}
+
+/** Wraps the value of `target[key] = value`; the assignment itself stays in the app's code. */
+export function assigned<T>(
+  target: unknown,
+  key: unknown,
+  evaluate: () => T,
+  location: CodeLocation | undefined,
+  operator = '=',
+  guard?: Read[],
+): T {
+  const { value, reads } = capture(evaluate, location)
+  absorb(reads)
+  record(target, key, operator, value, merge(guard, reads))
+  return value
+}
+
+/** Runs just before `target[key]++` or `--`, which stays in the app's code. */
+export function updated(target: unknown, key: unknown, operator: '++' | '--', guard?: Read[]) {
+  record(target, key, operator, undefined, guard ?? [])
+}
+
+export function member<T>(target: Record<PropertyKey, T>, key: PropertyKey): T {
+  const value = target[key]!
+  if (active.frame && isScalar(value) && (typeof key === 'string' || typeof key === 'number') && !lookups.has(target)) {
+    absorb(assignedReads(target, String(key)))
+  }
+  return value
 }
 
 export function from(source: unknown, ...path: string[]): Read[] {

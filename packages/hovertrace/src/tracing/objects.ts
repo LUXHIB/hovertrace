@@ -1,5 +1,5 @@
 import {
-  box, from, getArrayReads, getLookup, isPlainObject, isScalar, merge, setArrayReads, track,
+  box, from, getLookup, getSourceReads, isPlainObject, isScalar, merge, setArrayReads, track,
   type CodeLocation, type Read, type Trace,
 } from './reads.ts'
 import { shared } from './shared.ts'
@@ -43,20 +43,18 @@ export function collect(root: unknown, rootLookup = getLookup(root)): Trace {
   function visit(value: unknown, path: string, reads: Read[] | undefined) {
     if (reads && reads.length > 0) trace[path] = reads
     if (typeof value !== 'object' || value === null || seen.has(value)) return
+    const lookup = value === root ? rootLookup : getLookup(value)
+    const readsOf = (item: unknown, key: string) => (Array.isArray(item) ? getSourceReads(item) : isScalar(item) ? lookup?.(key) : undefined)
     if (Array.isArray(value)) {
       seen.add(value)
-      value.forEach((item, index) => visit(item, `${path}[${index}]`, undefined))
+      value.forEach((item, index) => visit(item, `${path}[${index}]`, readsOf(item, String(index))))
     } else if (isPlainObject(value)) {
       seen.add(value)
-      const lookup = value === root ? rootLookup : getLookup(value)
-      for (const [key, item] of Object.entries(value)) {
-        const itemReads = Array.isArray(item) ? getArrayReads(item) : isScalar(item) ? lookup?.(key) : undefined
-        visit(item, path ? `${path}.${key}` : key, itemReads)
-      }
+      for (const [key, item] of Object.entries(value)) visit(item, path ? `${path}.${key}` : key, readsOf(item, key))
     }
   }
 
-  visit(root, '', Array.isArray(root) ? getArrayReads(root) : undefined)
+  visit(root, '', Array.isArray(root) ? getSourceReads(root) : undefined)
   return trace
 }
 

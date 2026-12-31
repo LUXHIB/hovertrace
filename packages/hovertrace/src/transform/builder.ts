@@ -86,6 +86,12 @@ function isHookCall(node: t.Node): boolean {
   return t.isIdentifier(callee) && /^use([A-Z]|$)/.test(callee.name)
 }
 
+export function hasHookCall(node: t.Node): boolean {
+  if (isHookCall(node)) return true
+  if (t.isFunction(node)) return false
+  return children(node).some(hasHookCall)
+}
+
 function mustStayInline(node: t.Node): boolean {
   if (t.isAwaitExpression(node) || t.isYieldExpression(node) || isHookCall(node)) return true
   if (t.isFunction(node)) return false
