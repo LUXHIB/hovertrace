@@ -12,9 +12,9 @@ The package lives in `packages/hovertrace/src/`, in one folder per job:
 
 | Path | What it does |
 |---|---|
-| `transform/` | Build step that rewrites app code so values can be followed. `libraries.ts` is the list of supported libraries. |
-| `tracing/` | What rewritten code calls while the app runs: `reads.ts` records which sources a calculation read, `objects.ts` follows values through objects, props and responses, `boundaries.ts` handles React state, Zustand and server actions, `json.ts` JSON copies and live messages, `loaders.ts` loader data, `store.ts` keeps traces. `element.ts` is the only part that needs React, so servers without it can be traced. |
-| `databases/` | Label database results with table, column, row and SQL: `prisma.ts`, `drizzle.ts`, and shared helpers in `database.ts` |
+| `transform/` | Build step that rewrites app code so values can be followed. `libraries.ts` is the list of supported libraries; `members.ts`, `guards.ts` and `hooks.ts` follow object keys, `if` conditions and custom hooks. |
+| `tracing/` | What rewritten code calls while the app runs: `reads.ts` records which sources a calculation read, `objects.ts` follows values through objects, props and responses, `boundaries.ts` handles React state, Zustand and server actions, `json.ts` JSON copies and live messages, `loaders.ts` loader data, `content.ts` recognises copies of responses made by client libraries, `clients.ts` hooks TanStack Query, Apollo Client and superjson, `graphql.ts` follows GraphQL resolvers, `store.ts` keeps traces. `element.ts` is the only part that needs React, so servers without it can be traced. |
+| `databases/` | Label database results with table, column, row and SQL: `prisma.ts`, `drizzle.ts`, `kysely.ts`, `pg.ts`, `mongoose.ts`, the Postgres catalog lookup in `catalog.ts`, and shared helpers in `database.ts` |
 | `browser/` | The panel shown on hover: `inspector.tsx`, `watch.ts`, `panel.ts`, `sections.ts`, editor links and earlier values |
 | `integrations/` | Hook the build step into Next.js (`next.ts`, `loader.ts`, `route.ts`) and Vite (`vite.ts`), and trace a separate Node API server (`register.ts`, `node/`) |
 | `setup/` | The `hovertrace init` and `hovertrace doctor` commands, and the project detection they share |
@@ -23,8 +23,8 @@ Apps used to test all of it, with no Hovertrace labels in their code:
 
 | Path | What it is |
 |---|---|
-| `test-apps/next-shop/` | Next.js with Prisma and Drizzle |
-| `test-apps/vite-shop/` | Vite with live prices, and an order from Express and Hono API servers in `api/` |
+| `test-apps/next-shop/` | Next.js with Prisma, Drizzle, Kysely, pg and Mongoose |
+| `test-apps/vite-shop/` | Vite with live prices, an order from Express and Hono API servers, and TanStack Query, SWR, tRPC, Apollo and urql pages served by `api/data.ts` |
 | `test-apps/rr-shop/` | React Router in framework mode, with loaders |
 | `test-apps/start-shop/` | TanStack Start, with server functions |
 
@@ -50,7 +50,7 @@ Each supported library is one line in a list and one function. Drizzle is a good
 ```sh
 pnpm test             # code patterns, init, and Node servers under tsx and plain Node
 pnpm typecheck
-pnpm test:browser     # hovers over every test app value in Chrome; needs `pnpm db`
+pnpm test:browser     # hovers over every test app value in Chrome; needs `pnpm db`, and `pnpm mongo` for the Mongoose page
 pnpm test:production  # confirms production builds contain no tracing; needs `pnpm db`
 ```
 

@@ -21,7 +21,7 @@ before(async () => {
   if (!(await isOpen(54329))) throw new Error('The database is not running. Start it with `pnpm db`.')
   if (!(await isOpen(PORT))) {
     const bin = resolve(root, 'node_modules/.bin/vite')
-    server = spawn(bin, ['dev', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
+    server = spawn(bin, ['dev', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort', '--force'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
     for (let attempt = 0; attempt < 120 && !(await isOpen(PORT)); attempt++) {
       if (server.exitCode !== null) throw new Error(`vite dev did not start on port ${PORT}`)
       await new Promise((done) => setTimeout(done, 250))

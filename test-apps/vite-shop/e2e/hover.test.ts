@@ -44,7 +44,7 @@ before(async () => {
   if (!(await isOpen(54329))) throw new Error('The database is not running. Start it with `pnpm db`.')
   const bin = (name: string) => resolve(root, 'node_modules/.bin', name)
   await Promise.all([
-    start(PORT, bin('vite'), ['--host', '127.0.0.1', '--port', String(PORT), '--strictPort']),
+    start(PORT, bin('vite'), ['--host', '127.0.0.1', '--port', String(PORT), '--strictPort', '--force']),
     start(EXPRESS_PORT, bin('tsx'), ['--import', 'hovertrace/register', 'api/express.ts']),
     start(DATA_PORT, bin('tsx'), ['--import', 'hovertrace/register', 'api/data.ts']),
     start(HONO_PORT, process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', 'hovertrace/register', 'api/hono.cts']),
