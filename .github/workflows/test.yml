@@ -33,3 +33,29 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test:browser
       - run: pnpm test:production
+
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: examples/*/pnpm-lock.yaml
+      - name: Vite + Express + Drizzle
+        working-directory: examples/vite-express-drizzle
+        run: |
+          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm build
+          pnpm test
+      - name: Next.js + Drizzle
+        working-directory: examples/next-drizzle
+        run: |
+          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm test:build
+          pnpm test
