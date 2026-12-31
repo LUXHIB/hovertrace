@@ -1,6 +1,10 @@
-import { databaseRead, display, traceRawRows, trackJson } from './database.ts'
+import {
+  databaseRead, display, ignoreQueries, queryLog, recordQuery, replaceMethod, timed, traceRawRows, trackJson, withQueryLog,
+  type QueryLog,
+} from './database.ts'
 import { promises, throughCallback } from './promises.ts'
-import { isPlainObject, setArrayReads, track } from './reads.ts'
+import { isPlainObject, setArrayReads, track, type DatabaseQuery } from './reads.ts'
+import { shared } from './shared.ts'
 
 interface Field {
   name: string
@@ -17,24 +21,28 @@ interface Model {
 type Models = Record<string, Model>
 
 const AGGREGATES = new Set(['_sum', '_avg', '_min', '_max', '_count'])
+const BATCHED = new Set(['findUnique', 'findUniqueOrThrow'])
+
+const traced = shared('prismaAdapters', () => new WeakSet<object>())
+const batchable = shared('prismaBatchable', () => new Set<QueryLog>())
 
 function createWrapper(models: Models) {
   const tableOf = (name: string) => models[name]?.dbName ?? name
 
-  function aggregate(value: Record<string, unknown>, name: string, operation: string): object {
+  function aggregate(value: Record<string, unknown>, name: string, operation: string, queries: DatabaseQuery[]): object {
     const fields = new Map(models[name]?.fields.map((field) => [field.name, field]))
     return track(value, (key) => {
       const field = fields.get(key)
       const table = field?.kind === 'object' ? tableOf(field.type) : tableOf(name)
       const column = field?.kind === 'object' || key === '_all' ? null : (field?.dbName ?? key)
-      return [databaseRead(table, { column, operation, value: display(value[key]) })]
+      return [databaseRead(table, { column, operation, value: display(value[key]) }, queries)]
     })
   }
 
-  return function wrap(value: unknown, name: string): unknown {
+  return function wrap(value: unknown, name: string, queries: DatabaseQuery[]): unknown {
     if (Array.isArray(value)) {
-      const rows = value.map((item) => wrap(item, name))
-      setArrayReads(rows, [databaseRead(tableOf(name), { operation: 'rows', value: String(rows.length) })])
+      const rows = value.map((item) => wrap(item, name, queries))
+      setArrayReads(rows, [databaseRead(tableOf(name), { operation: 'rows', value: String(rows.length) }, queries)])
       return rows
     }
     if (!isPlainObject(value)) return value
@@ -42,41 +50,82 @@ function createWrapper(models: Models) {
     const row = Object.fromEntries(
       Object.entries(value).map(([key, item]) => {
         const field = fields.get(key)
-        if (field?.kind === 'object') return [key, wrap(item, field.type)]
-        if (AGGREGATES.has(key) && isPlainObject(item)) return [key, aggregate(item, name, key.slice(1))]
+        if (field?.kind === 'object') return [key, wrap(item, field.type, queries)]
+        if (AGGREGATES.has(key) && isPlainObject(item)) return [key, aggregate(item, name, key.slice(1), queries)]
         if (!field || typeof item !== 'object' || item === null) return [key, item]
         const read = { column: field.dbName ?? key, rowId: display(value.id) }
-        return [key, trackJson(item, (nested) => [databaseRead(tableOf(name), { ...read, value: display(nested) })])]
+        return [key, trackJson(item, (nested) => [databaseRead(tableOf(name), { ...read, value: display(nested) }, queries)])]
       }),
     )
     return track(row, (key) => {
       const field = fields.get(key)
       if (!field) return []
       const read = { column: field.dbName ?? key, rowId: display(row.id), value: display(row[key]) }
-      return [databaseRead(tableOf(name), read)]
+      return [databaseRead(tableOf(name), read, queries)]
     })
   }
 }
 
 interface PrismaLike {
   _runtimeDataModel: { models: Models }
+  _engineConfig?: { adapter?: unknown }
 }
 
 type Callable = (...args: unknown[]) => unknown
 
-function wrapPromise(promise: object, wrap: (value: unknown) => unknown): object {
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
+
+function traceQueryable<T>(queryable: T): T {
+  if (!isObject(queryable) || traced.has(queryable)) return queryable
+  traced.add(queryable)
+  for (const method of ['queryRaw', 'executeRaw']) {
+    replaceMethod(queryable, method, (run) => (query: { sql?: unknown }, ...rest: unknown[]) =>
+      timed(() => run(query, ...rest), (result, durationMs) => (recordQuery(query?.sql, durationMs), result)),
+    )
+  }
+  replaceMethod(queryable, 'startTransaction', (start) => async (...args: unknown[]) => traceQueryable(await start(...args)))
+  return queryable
+}
+
+function traceAdapter(factory: unknown) {
+  if (!isObject(factory) || traced.has(factory)) return
+  traced.add(factory)
+  replaceMethod(factory, 'connect', (connect) => async (...args: unknown[]) => traceQueryable(await connect(...args)))
+}
+
+/**
+ * Prisma runs `findUnique` calls made in the same tick, and every query of an interactive transaction, as one batch in
+ * the async context of whichever call came first. Their SQL is kept only when no other such call overlapped them.
+ */
+function observe(log: QueryLog, batched: boolean, start: () => Promise<unknown>): Promise<unknown> {
+  if (!batched) return withQueryLog(log, start)
+  if (batchable.size > 0) {
+    for (const other of batchable) ignoreQueries(other)
+    ignoreQueries(log)
+  }
+  batchable.add(log)
+  const done = () => batchable.delete(log)
+  const promise = withQueryLog(log, start)
+  promise.then(done, done)
+  return promise
+}
+
+function wrapPromise(promise: object, wrap: (value: unknown) => unknown, log: QueryLog, batched: boolean): object {
+  let started: Promise<unknown> | undefined
   return new Proxy(promise, {
     get(target, key) {
       const member: unknown = Reflect.get(target, key)
       if (typeof member !== 'function') return member
       if (key !== 'then') return member.bind(target)
-      return (resolve?: Callable, reject?: Callable) =>
-        (target as Promise<unknown>).then(wrap).then(resolve, reject)
+      return (resolve?: Callable, reject?: Callable) => {
+        started ??= observe(log, batched, () => (target as Promise<unknown>).then(wrap))
+        return started.then(resolve, reject)
+      }
     },
   })
 }
 
-function wrapClient<T extends object>(client: T, models: Models): T {
+function wrapClient<T extends object>(client: T, models: Models, transaction = false): T {
   const wrap = createWrapper(models)
   const names = new Map(Object.keys(models).map((name) => [name[0]!.toLowerCase() + name.slice(1), name]))
 
@@ -86,9 +135,11 @@ function wrapClient<T extends object>(client: T, models: Models): T {
         const method: unknown = Reflect.get(methods, operation)
         if (typeof method !== 'function' || typeof operation !== 'string' || operation.startsWith('$')) return method
         return (...args: unknown[]) => {
-          const promise = wrapPromise(method.apply(methods, args) as object, (value) => wrap(value, name))
+          const log = queryLog()
+          const batched = transaction || BATCHED.has(operation)
+          const promise = wrapPromise(method.apply(methods, args) as object, (value) => wrap(value, name, log.queries), log, batched)
           if (operation === 'count') {
-            promises.set(promise, () => [databaseRead(models[name]?.dbName ?? name, { operation })])
+            promises.set(promise, () => [databaseRead(models[name]?.dbName ?? name, { operation }, log.queries)])
           }
           return promise
         }
@@ -99,15 +150,18 @@ function wrapClient<T extends object>(client: T, models: Models): T {
     get(target, key) {
       const member: unknown = Reflect.get(target, key)
       if (key === '$extends' && typeof member === 'function') {
-        return (extension: unknown) => wrapClient(member.call(target, extension) as object, models)
+        return (extension: unknown) => wrapClient(member.call(target, extension) as object, models, transaction)
       }
       if ((key === '$queryRaw' || key === '$queryRawUnsafe') && typeof member === 'function') {
-        return (...args: unknown[]) => wrapPromise(member.apply(target, args) as object, traceRawRows)
+        return (...args: unknown[]) => {
+          const log = queryLog()
+          return wrapPromise(member.apply(target, args) as object, (rows) => traceRawRows(rows, log.queries), log, transaction)
+        }
       }
       if (key === '$transaction' && typeof member === 'function') {
         return (work: unknown, ...options: unknown[]) =>
           typeof work === 'function'
-            ? throughCallback((inner: object) => work(wrapClient(inner, models)), (traced) => member.call(target, traced, ...options))
+            ? throughCallback((inner: object) => work(wrapClient(inner, models, true)), (traced) => member.call(target, traced, ...options))
             : member.call(target, work, ...options)
       }
       const name = typeof key === 'string' ? names.get(key) : undefined
@@ -117,5 +171,7 @@ function wrapClient<T extends object>(client: T, models: Models): T {
 }
 
 export function prisma<T extends object>(client: T): T {
-  return wrapClient(client, (client as T & PrismaLike)._runtimeDataModel.models)
+  const internals = client as T & PrismaLike
+  traceAdapter(internals._engineConfig?.adapter)
+  return wrapClient(client, internals._runtimeDataModel.models)
 }

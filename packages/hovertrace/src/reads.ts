@@ -7,6 +7,12 @@ export interface CodeLocation {
   source: string
 }
 
+export interface DatabaseQuery {
+  /** Parameterized SQL, without parameter values. */
+  sql: string
+  durationMs: number
+}
+
 export interface DatabaseRead {
   kind: 'database'
   table: string
@@ -15,6 +21,7 @@ export interface DatabaseRead {
   rowId: string | null
   value: string | null
   code: CodeLocation[]
+  queries?: DatabaseQuery[]
 }
 
 export interface ResponseRead {

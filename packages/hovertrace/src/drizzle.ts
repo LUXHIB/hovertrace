@@ -1,6 +1,6 @@
-import { databaseRead, display, traceRawRows, trackJson } from './database.ts'
+import { databaseQuery, databaseRead, display, replaceMethod as replace, timed, traceRawRows, trackJson } from './database.ts'
 import { promises, throughCallback } from './promises.ts'
-import { isPlainObject, setArrayReads, track, type DatabaseRead, type Read } from './reads.ts'
+import { isPlainObject, setArrayReads, track, type DatabaseQuery, type DatabaseRead, type Read } from './reads.ts'
 import { shared } from './shared.ts'
 
 const TABLE_NAME = Symbol.for('drizzle:Name')
@@ -58,6 +58,7 @@ interface Database {
 }
 
 const traced = shared('drizzle', () => new WeakSet<object>())
+const statements = shared('drizzleSql', () => new WeakMap<object, string>())
 
 const isObject = (value: unknown): value is Record<PropertyKey, unknown> => typeof value === 'object' && value !== null
 const isColumn = (value: unknown): value is Column => isObject(value) && 'columnType' in value && isObject(value.table)
@@ -69,17 +70,17 @@ const isRelationalBuilder = (value: unknown): value is RelationalBuilder =>
   isObject(value.tableConfig) && isObject(value.tableConfig.columns) && isObject(value.tableConfig.relations)
 const tableName = (table: Table) => table[ORIGINAL_NAME] ?? table[TABLE_NAME] ?? 'unknown table'
 
-function replace(target: object, name: string, wrap: (original: Callable) => Callable) {
-  const original: unknown = Reflect.get(target, name)
-  if (typeof original === 'function') Reflect.set(target, name, wrap(original.bind(target)))
-}
+type Queries = DatabaseQuery[] | undefined
 
-function traceResults(prepared: object, wrap: (result: unknown) => unknown): object {
+function traceResults(prepared: object, wrap: (result: unknown, queries: Queries) => unknown): object {
+  const sql = statements.get(prepared)
   for (const method of 'get' in prepared ? ['all', 'get'] : ['execute']) {
-    replace(prepared, method, (run) => (...args) => {
-      const result: unknown = run(...args)
-      return result instanceof Promise ? result.then(wrap) : wrap(result)
-    })
+    replace(prepared, method, (run) => (...args) =>
+      timed(() => run(...args), (result, durationMs) => {
+        const query = sql === undefined ? null : databaseQuery(sql, durationMs)
+        return wrap(result, query ? [query] : undefined)
+      }),
+    )
   }
   return prepared
 }
@@ -90,7 +91,7 @@ function chunksOf(value: unknown): unknown[] {
   return 'fieldAlias' in value ? chunksOf(value.sql) : [value]
 }
 
-function expressionReads(field: unknown, value: unknown, tables: string[], nameOf: (column: Column) => string): DatabaseRead[] {
+function expressionReads(field: unknown, value: unknown, tables: string[], nameOf: (column: Column) => string, queries: Queries): DatabaseRead[] {
   const chunks = chunksOf(field)
   const columns = [...new Map(chunks.filter(isColumn).map((column) => [`${tableName(column.table)}.${nameOf(column)}`, column])).values()]
   const [first] = chunks
@@ -98,13 +99,13 @@ function expressionReads(field: unknown, value: unknown, tables: string[], nameO
   const operation = /^\s*(count|sum|avg|min|max)\(/i.exec(text)?.[1]?.toLowerCase() ?? null
   if (columns.length === 1) {
     return columns.map((column) =>
-      databaseRead(tableName(column.table), { column: nameOf(column), operation, value: operation && display(value) }),
+      databaseRead(tableName(column.table), { column: nameOf(column), operation, value: operation && display(value) }, queries),
     )
   }
-  if (columns.length > 1) return columns.map((column) => databaseRead(tableName(column.table), { column: nameOf(column) }))
+  if (columns.length > 1) return columns.map((column) => databaseRead(tableName(column.table), { column: nameOf(column) }, queries))
   const sources = chunks.filter(isTable).map(tableName)
-  if (sources.length > 0) return sources.map((table) => databaseRead(table, { operation }))
-  return operation && tables.length > 0 ? [databaseRead(tables.join(', '), { operation, value: display(value) })] : []
+  if (sources.length > 0) return sources.map((table) => databaseRead(table, { operation }, queries))
+  return operation && tables.length > 0 ? [databaseRead(tables.join(', '), { operation, value: display(value) }, queries)] : []
 }
 
 function valueAt(row: unknown, path: string[]): unknown {
@@ -120,13 +121,13 @@ function createRowTracer(fields: Field[], tables: string[], combined: boolean, n
     }
   }
 
-  return function traceRow(row: unknown): unknown {
+  return function traceRow(row: unknown, queries: Queries): unknown {
     function read(path: string[], value: unknown): Read[] {
       const field = byPath.get(JSON.stringify(path))
-      if (combined) return field ? [databaseRead('raw SQL', { column: path.join('.'), value: display(value) })] : []
-      if (!isColumn(field)) return expressionReads(field, value, tables, nameOf)
+      if (combined) return field ? [databaseRead('raw SQL', { column: path.join('.'), value: display(value) }, queries)] : []
+      if (!isColumn(field)) return expressionReads(field, value, tables, nameOf, queries)
       const rowId = display(valueAt(row, keys.get(field.table[TABLE_NAME]) ?? ['']))
-      return [databaseRead(tableName(field.table), { column: nameOf(field), rowId, value: display(value) })]
+      return [databaseRead(tableName(field.table), { column: nameOf(field), rowId, value: display(value) }, queries)]
     }
 
     function visit(node: unknown, path: string[]): unknown {
@@ -145,19 +146,19 @@ function createRowTracer(fields: Field[], tables: string[], combined: boolean, n
   }
 }
 
-function traceRows(result: unknown, tables: string[], traceRow: (row: unknown) => unknown): unknown {
-  if (!Array.isArray(result)) return traceRow(result)
-  const rows = result.map(traceRow)
-  if (tables.length > 0) setArrayReads(rows, [databaseRead(tables.join(', '), { operation: 'rows', value: String(rows.length) })])
+function traceRows(result: unknown, tables: string[], queries: Queries, traceRow: (row: unknown, queries: Queries) => unknown): unknown {
+  if (!Array.isArray(result)) return traceRow(result, queries)
+  const rows = result.map((row) => traceRow(row, queries))
+  if (tables.length > 0) setArrayReads(rows, [databaseRead(tables.join(', '), { operation: 'rows', value: String(rows.length) }, queries)])
   return rows
 }
 
-function traceRaw(result: unknown): unknown {
+function traceRaw(result: unknown, queries: Queries): unknown {
   if (Array.isArray(result)) {
-    if (Array.isArray(result[0])) traceRawRows(result[0])
-    else traceRawRows(result)
+    if (Array.isArray(result[0])) traceRawRows(result[0], queries)
+    else traceRawRows(result, queries)
   } else if (isObject(result) && Array.isArray(result.rows)) {
-    traceRawRows(result.rows)
+    traceRawRows(result.rows, queries)
   }
   return result
 }
@@ -167,6 +168,7 @@ function traceSession(session: Session, nameOf: (column: Column) => string) {
   traced.add(session)
   replace(session, 'prepareQuery', (prepare) => (query: { sql: string }, fields: unknown, ...rest: unknown[]) => {
     const prepared = prepare(query, fields, ...rest) as object
+    if (isObject(prepared) && isObject(query) && typeof query.sql === 'string') statements.set(prepared, query.sql)
     if (fields === undefined) return rest.some((item) => typeof item === 'function') ? prepared : traceResults(prepared, traceRaw)
     if (!isFieldList(fields)) return prepared
     const metadata = rest.find((item): item is { tables: string[] } => isObject(item) && Array.isArray(item.tables))
@@ -174,7 +176,7 @@ function traceSession(session: Session, nameOf: (column: Column) => string) {
     const tables = metadata?.tables ?? [...new Set(columns.map(({ table }) => tableName(table)))]
     const combined = /\s(union|intersect|except)\s/i.test(query.sql)
     const traceRow = createRowTracer(fields, tables, combined, nameOf)
-    return traceResults(prepared, (result) => traceRows(result, tables, traceRow))
+    return traceResults(prepared, (result, queries) => traceRows(result, tables, queries, traceRow))
   })
 }
 
@@ -184,19 +186,19 @@ function traceRelations(builder: RelationalBuilder, nameOf: (column: Column) => 
   const configOf = (table: Table) =>
     builder.schema[builder.tableNamesMap[`${table[SCHEMA] ?? 'public'}.${tableName(table)}`] ?? '']
 
-  function wrap(value: unknown, table: Table, config: TableConfig | undefined): unknown {
+  function wrap(value: unknown, table: Table, config: TableConfig | undefined, queries: Queries): unknown {
     if (!config) return value
-    return traceRows(value, [tableName(table)], (row) => {
+    return traceRows(value, [tableName(table)], queries, (row) => {
       if (!isPlainObject(row)) return row
       const key = Object.keys(config.columns).find((name) => config.columns[name]!.primary) ?? 'id'
       const read = (name: string, item: unknown): Read[] => {
         const column = config.columns[name]
-        return column ? [databaseRead(tableName(table), { column: nameOf(column), rowId: display(row[key]), value: display(item) })] : []
+        return column ? [databaseRead(tableName(table), { column: nameOf(column), rowId: display(row[key]), value: display(item) }, queries)] : []
       }
       const copy = Object.fromEntries(
         Object.entries(row).map(([name, item]) => {
           const relation = config.relations[name]
-          if (relation) return [name, wrap(item, relation.referencedTable, configOf(relation.referencedTable))]
+          if (relation) return [name, wrap(item, relation.referencedTable, configOf(relation.referencedTable), queries)]
           return [name, typeof item === 'object' && item !== null ? trackJson(item, (nested) => read(name, nested)) : item]
         }),
       )
@@ -208,7 +210,7 @@ function traceRelations(builder: RelationalBuilder, nameOf: (column: Column) => 
     replace(builder, method, (find) => (...args) => {
       const query = find(...args) as object
       replace(query, '_prepare' in query ? '_prepare' : 'prepare', (prepare) => (...options) =>
-        traceResults(prepare(...options), (result) => wrap(result, builder.table, builder.tableConfig)),
+        traceResults(prepare(...options), (result, queries) => wrap(result, builder.table, builder.tableConfig, queries)),
       )
       return query
     })
