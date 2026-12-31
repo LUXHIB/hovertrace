@@ -152,7 +152,6 @@ In your code:
 - Mongoose: no query text; `$group` only after `$match`, `$sort`, `$limit` or `$skip`; models made with `connection.model()` and cursors are not followed
 - Apollo Client results are only followed in its development build, the default in Vite and Next.js dev. Not followed: urql Graphcache, Apollo Server's own `typeDefs`/`resolvers` option (use `makeExecutableSchema`), async resolvers for scalar GraphQL fields, batched GraphQL requests, tRPC `httpBatchStreamLink` and `.output()` validators that copy data. A per-query TanStack Query `structuralSharing` setting turns tracing off for that query.
 - Drizzle 1.0 (still a release candidate) runs normally but its values show no source. With Drizzle 0.45, `db.batch()` and relational `extras` show none either. SQLite and MySQL are only covered by code tests, not a real database.
-- Batch `$transaction([...])` results show no trace
 - Values added with array methods such as `push`, or assigned through `this` or a longer path (`a.b.c = value`), show no trace
 - Only the `if` (and its `else if` chain) directly around an assignment adds its condition; `switch` cases, loop conditions and `condition && count++` do not
 - A value set with an updater function (`setCount((count) => count + 1)`) shows no trace
