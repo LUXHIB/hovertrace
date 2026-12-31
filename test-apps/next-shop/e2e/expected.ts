@@ -2,6 +2,13 @@ export type Expected = Record<string, string[]>
 
 const line = ['order_items.quantity', 'order_items.unit_price_cents']
 const total = [...line, 'orders.shipping_cents']
+const shipping = {
+  '#ship-city': ['customers.city'],
+  '#ship-cost': ['orders.shipping_cents'],
+  '#ship-status': ['orders.status'],
+}
+
+export const MONGO_PAGES = new Set(['/mongo'])
 
 export const pages: Record<string, Expected> = {
   '/orders/1042': {
@@ -34,7 +41,7 @@ export const pages: Record<string, Expected> = {
   },
   '/limits': {
     '#async-number': total,
-    '#raw-sql': ['raw SQL.city'],
+    '#raw-sql': ['customers.city'],
     '#transaction': ['orders.status'],
     '#json-copy': ['orders.status'],
     '#state-number span': ['count(orders)'],
@@ -45,11 +52,36 @@ export const pages: Record<string, Expected> = {
     '#drizzle-joined': ['customers.full_name'],
     '#drizzle-sum': ['sum(order_items.quantity)'],
     '#drizzle-count': ['count(orders)'],
-    '#drizzle-raw': ['raw SQL.city'],
+    '#drizzle-raw': ['customers.city'],
     '#drizzle-transaction': ['orders.status'],
     '#ship-city': ['customers.city'],
     '#ship-cost': ['orders.shipping_cents'],
     '#ship-status': ['orders.status'],
+  },
+  '/kysely': {
+    '#kysely-total .money': total,
+    '#kysely-joined': ['customers.full_name'],
+    '#kysely-all': ['customers.full_name'],
+    '#kysely-sum': ['sum(order_items.quantity)'],
+    '#kysely-count': ['count(orders)'],
+    '#kysely-raw': ['customers.city'],
+    '#kysely-transaction': ['orders.status'],
+    ...shipping,
+  },
+  '/pg': {
+    '#pg-total .money': total,
+    '#pg-customer': ['customers.full_name'],
+    '#pg-count': ['raw SQL.orders'],
+    '#pg-transaction': ['orders.status'],
+    ...shipping,
+  },
+  '/mongo': {
+    '#mongo-total .money': ['orders.items.quantity', 'orders.items.unitPriceCents', 'orders.shippingCents'],
+    '#mongo-customer': ['customers.fullName'],
+    '#mongo-status': ['orders.status'],
+    '#mongo-city': ['customers.city'],
+    '#mongo-count': ['count(orders)'],
+    '#mongo-shipping .money': ['sum(orders.shippingCents)'],
   },
   '/live': {
     '#live-1 .name': ['order_items.product_name'],

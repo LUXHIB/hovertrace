@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { chromium, type Browser, type Page } from 'playwright-core'
-import { pages, type Expected } from './expected'
-import { startServers } from './servers'
+import { MONGO_PAGES, pages, type Expected } from './expected'
+import { mongoReady, startServers } from './servers'
+
+const mongo = await mongoReady()
 
 let browser: Browser
 let stopServers: (() => void) | undefined
@@ -40,7 +42,8 @@ function section(page: Page, title: string) {
 }
 
 for (const [path, values] of Object.entries(pages)) {
-  test(`every value on ${path} shows its database columns`, async (context) => {
+  const skip = MONGO_PAGES.has(path) && !mongo && 'MongoDB is not running. Start it with `pnpm mongo`.'
+  test(`every value on ${path} shows its database columns`, { skip }, async (context) => {
     const { page, errors } = await open(path, values)
     for (const [selector, columns] of Object.entries(values)) {
       await context.test(selector, async () => {
@@ -77,7 +80,7 @@ test('the panel follows a live price while hovering', async () => {
 test('the panel says when a value has no source', async () => {
   const { page, errors } = await open('/limits', { '#no-source': [] })
   await hover(page, '#no-source')
-  assert.match((await section(page, 'No source found').textContent())!, /Prisma and Drizzle queries and live messages/)
+  assert.match((await section(page, 'No source found').textContent())!, /Prisma, Drizzle, Kysely, pg and Mongoose queries and live messages/)
   assert.match((await section(page, 'Code').textContent())!, /app\/limits\/page\.tsx:\d+.*RETURNS_WINDOW/)
   assert.deepEqual(errors, [])
   await page.close()
@@ -92,14 +95,20 @@ test('the panel says when a trace cannot be loaded', async () => {
 })
 
 test('database values show the SQL that read them, collapsed and without parameter values', async () => {
-  for (const [path, selector, table] of [['/orders/1042', '#ship-status', 'orders'], ['/drizzle', '#drizzle-related', 'orders']] as const) {
+  const checks = [
+    ['/orders/1042', '#ship-status', 'orders'],
+    ['/drizzle', '#drizzle-related', 'orders'],
+    ['/kysely', '#kysely-joined', 'orders'],
+    ['/pg', '#pg-customer', 'orders'],
+  ] as const
+  for (const [path, selector, table] of checks) {
     const { page, errors } = await open(path, { [selector]: [] })
     await hover(page, selector)
     const query = section(page, 'Database').locator('details').first()
     assert.equal(await query.evaluate((details: HTMLDetailsElement) => details.open), false)
     assert.match((await query.locator('summary').textContent())!, new RegExp(`^SELECT ${table}\\s*[\\d.]+ ms`, 'i'))
     const sql = (await query.locator('pre').textContent())!
-    assert.match(sql, new RegExp(`from "(public"\\.")?${table}"`, 'i'))
+    assert.match(sql, new RegExp(`from "?(public"?\\.)?"?${table}\\b`, 'i'))
     assert.match(sql, /\$1/)
     assert.doesNotMatch(sql, /1042/)
     assert.deepEqual(errors, [])
