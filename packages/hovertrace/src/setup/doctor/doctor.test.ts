@@ -117,6 +117,25 @@ test('explains each problem in a broken Vite setup', async () => {
   assert.ok(notes(unreadable).some((note) => note.includes('could not be read')))
 })
 
+test('checks the API server that shares a folder with Vite', async () => {
+  const shared = (scripts: Record<string, string>) => ({
+    ...vite('hovertrace(), react()', true),
+    'package.json': pkg({ vite: '^8.0.0', hovertrace: VERSION, express: '^5', '@vitejs/plugin-react': '^6' }, scripts),
+  })
+  const missing = await doctor(project(shared({ dev: 'concurrently "vite" "tsx watch server/index.ts"', start: 'node dist/server.js' })))
+  assert.equal(missing.kind, 'vite')
+  assert.deepEqual(problems(missing), ['The "dev" script starts the API server without Hovertrace.'])
+  assert.match(missing.checks.find(({ mark }) => mark === 'problem')!.fix!, /hovertrace init can do this/)
+
+  const good = await doctor(project(shared({ dev: 'concurrently "pnpm:dev:*"', 'dev:web': 'vite', 'dev:api': 'tsx watch --import hovertrace/register server/index.ts' })))
+  assert.deepEqual(problems(good), [])
+  assert.deepEqual(good.checks.filter(({ text }) => text.includes('"dev:api"')).map(({ group }) => group), ['Setup'])
+
+  const production = await doctor(project(shared({ dev: 'vite', start: 'node --import hovertrace/register server.js' })))
+  assert.deepEqual(problems(production), ['The "start" script loads Hovertrace. It must never run in production.'])
+  assert.ok(notes(production).some((note) => note.startsWith('No dev script starts the API server')))
+})
+
 test('reads plugins and proxies from many config shapes', () => {
   const cjs = readViteConfig("const react = require('@vitejs/plugin-react')\nconst { hovertrace } = require('hovertrace/vite')\nmodule.exports = { plugins: [[react()], hovertrace()] }\n", 'vite.config.cjs')
   assert.deepEqual(cjs.plugins, [{ name: 'react', source: '@vitejs/plugin-react' }, { name: 'hovertrace', source: 'hovertrace/vite' }])

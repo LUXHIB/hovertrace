@@ -1,5 +1,6 @@
-import { findViteEntry, firstExisting, installedVersion, major, REGISTER, VITE_CONFIGS, VITE_ROOTS, type Package } from '../detect.ts'
+import { findViteEntry, firstExisting, hasServer, installedVersion, major, REGISTER, VITE_CONFIGS, VITE_ROOTS, type Package } from '../detect.ts'
 import { findInspector, read, rendersInspector, type Checks } from './checks.ts'
+import { checkApi } from './server.ts'
 import { isFramework, isHovertrace, readViteConfig, type Proxy } from './vite-config.ts'
 
 const PLUGIN_FIX = 'Add hovertrace() from "hovertrace/vite" to the start of plugins, or run hovertrace init.'
@@ -44,10 +45,10 @@ function checkInspector(root: string, checks: Checks) {
   else checks.problem(entry ? `${entry} does not render <Inspector />.` : 'No app entry renders <Inspector />.', fix)
 }
 
-function checkProxies(proxies: Proxy[], scripts: Record<string, string>, checks: Checks) {
+function checkProxies(proxies: Proxy[], scripts: Record<string, string>, api: string[], checks: Checks) {
   for (const { path, target } of proxies) checks.note(`server.proxy sends ${path} to ${target}.`)
   const traced = Object.keys(scripts).filter((name) => scripts[name]!.includes(REGISTER))
-  for (const name of traced) checks.ok(`The "${name}" script starts an API server with ${REGISTER}.`)
+  for (const name of traced.filter((name) => !api.includes(name))) checks.ok(`The "${name}" script starts an API server with ${REGISTER}.`)
   if (proxies.length > 0 && traced.length === 0) {
     checks.note(`Start the API servers behind the proxy with ${REGISTER} to see their database values.`)
   }
@@ -61,7 +62,8 @@ export function checkVite(root: string, { packages, scripts }: Package, checks: 
   checks.group = 'Setup'
   const proxies = checkConfig(root, checks)
   checkInspector(root, checks)
+  const api = hasServer(packages) ? checkApi(scripts, checks) : []
   checks.group = 'Data sources'
-  checkProxies(proxies, scripts, checks)
+  checkProxies(proxies, scripts, api, checks)
   return proxies
 }

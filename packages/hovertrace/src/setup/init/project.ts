@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  addRegister,
+  apiScripts,
   detectKind,
   findApp,
   findLayouts,
@@ -9,6 +11,7 @@ import {
   findViteEntry,
   firstExisting,
   hasDatabase,
+  hasServer,
   major,
   NEXT_CONFIGS,
   NO_PROJECT,
@@ -19,6 +22,7 @@ import {
   SetupError,
   VITE_CONFIGS,
   VITE_ROOTS,
+  type Package,
   type PackageManager,
 } from '../detect.ts'
 import { editConfig, editEntry, editLayout, editViteConfig } from './edit.ts'
@@ -69,7 +73,7 @@ export function planSetup(root: string): Plan {
   const { packages, scripts } = found
   const kind = detectKind(found)
   if (kind === 'next') return planNext(root, packages)
-  if (kind === 'vite') return planVite(root, packages)
+  if (kind === 'vite') return planVite(root, found)
   if (kind === 'server') return planServer(root, packages, scripts)
   throw new SetupError(NO_PROJECT)
 }
@@ -105,7 +109,7 @@ function planNext(root: string, packages: Record<string, string>): Plan {
   return plan
 }
 
-function planVite(root: string, packages: Record<string, string>): Plan {
+function planVite(root: string, { packages, scripts }: Package): Plan {
   const vite = packages.vite!
   if (major(vite) < 7) throw new SetupError(`Hovertrace needs Vite 7 or later. This app uses ${vite}.`)
   const { plan, edit, typescript } = startPlan(root, packages)
@@ -125,15 +129,45 @@ function planVite(root: string, packages: Record<string, string>): Plan {
   else if (layout && readFileSync(join(root, layout), 'utf8').includes('<body')) edit(layout, 'hovertrace/inspector', editLayout, manual)
   else plan.manual.push(`App entry: ${manual}`)
 
+  const api = hasServer(packages)
+  if (api) planApi(root, plan, scripts)
+
   if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
   const databases = packages['@prisma/client'] || packages['drizzle-orm']
   if (packages['@react-router/dev'] || packages['@tanstack/react-start']) {
     plan.notes.push('Loader data read with useLoaderData() or the loaderData prop shows the database columns behind it.')
     if (!databases) plan.notes.push('Prisma and Drizzle were not found. Without one of them, loader values show no database source.')
+  } else if (api) {
+    plan.notes.push('Live messages, React state, Zustand and values from the API server in this folder are followed.')
+    if (!databases) plan.notes.push('Prisma and Drizzle were not found. Only their values show a database source so far.')
   } else {
     plan.notes.push('Live messages, React state and Zustand are followed. For database values from your own API server, run npx hovertrace init in its folder too.')
   }
+  if (api) plan.notes.push('Keep the production start command unchanged.')
   return plan
+}
+
+function planApi(root: string, plan: Plan, scripts: Record<string, string>) {
+  const names = apiScripts(scripts)
+  const manual = `add ${REGISTER} after tsx or node in the command that starts your API server in development, for example: tsx watch ${REGISTER} server/index.ts`
+  if (names.length === 0) plan.manual.push(`API dev script: ${manual}`)
+  else editScripts(root, plan, scripts, names, manual)
+}
+
+function editScripts(root: string, plan: Plan, scripts: Record<string, string>, names: string[], manual: string) {
+  let source = readFileSync(join(root, 'package.json'), 'utf8')
+  let changed = false
+  for (const name of names) {
+    const script = scripts[name]!
+    if (script.includes(REGISTER)) continue
+    const quoted = JSON.stringify(script)
+    if (source.split(quoted).length === 2) {
+      source = source.replace(quoted, () => JSON.stringify(addRegister(script)))
+      changed = true
+    } else plan.manual.push(`${name === 'dev' ? 'package.json' : `package.json "${name}" script`}: ${manual}`)
+  }
+  if (changed) plan.changes.push({ file: 'package.json', content: source, created: false })
+  else if (names.every((name) => scripts[name]!.includes(REGISTER))) plan.alreadyDone.push('package.json')
 }
 
 function planServer(root: string, packages: Record<string, string>, scripts: Record<string, string>): Plan {
@@ -143,11 +177,7 @@ function planServer(root: string, packages: Record<string, string>, scripts: Rec
   if (dev?.includes(REGISTER)) {
     plan.alreadyDone.push('package.json')
   } else if (dev && RUNNER.test(dev) && !PRODUCTION.test(dev)) {
-    const source = readFileSync(join(root, 'package.json'), 'utf8')
-    const updated = dev.replace(RUNNER, (runner) => `${runner} ${REGISTER}`)
-    const quoted = JSON.stringify(dev)
-    if (source.split(quoted).length === 2) plan.changes.push({ file: 'package.json', content: source.replace(quoted, JSON.stringify(updated)), created: false })
-    else plan.manual.push(`package.json: ${manual}`)
+    editScripts(root, plan, { dev }, ['dev'], manual)
   } else {
     plan.manual.push(`Dev script: ${manual}`)
   }
