@@ -92,3 +92,33 @@ test('leaves clients without a driver adapter working', async () => {
   const [row] = (await client.order.findMany({ status: 'paid' })) as Row[]
   assert.equal(row!.status, 'paid')
 })
+
+test('labels $queryRaw rows with the columns Postgres reports through the pg adapter', async () => {
+  const catalog = [{ table_id: 200, column_id: 3, column_name: 'city', table_name: 'customers', schema_name: 'public', is_primary: false }]
+  const pool = { totalCount: 1, query: async () => ({ rows: catalog }) }
+  const adapter = {
+    client: pool,
+    async performIO() {
+      await tick()
+      return { rows: [['Lisbon', 2]], fields: [{ name: 'city', tableID: 200, columnID: 3 }, { name: 'n', tableID: 0, columnID: 0 }] }
+    },
+    async queryRaw(this: { performIO: () => Promise<unknown> }) {
+      await this.performIO()
+      return {}
+    },
+  }
+  let connection: Promise<typeof adapter> | undefined
+  const fake = {
+    _runtimeDataModel: { models: {} },
+    _engineConfig: { adapter: { connect: async () => adapter } },
+    $queryRaw: () =>
+      lazy(() => (connection ??= _engineConfig.adapter.connect()).then((db) => db.queryRaw()).then(() => [{ city: 'Lisbon', n: 2 }])),
+  }
+  const { _engineConfig } = fake
+  const client = prisma(fake)
+  const [row] = (await client.$queryRaw()) as Row[]
+  const describe = (key: string) => getLookup(row)?.(key).map((read) => (read.kind === 'database' ? `${read.table}.${read.column}` : ''))
+  assert.deepEqual(describe('city'), ['customers.city'])
+  assert.deepEqual(describe('n'), ['raw SQL.n'])
+  assert.deepEqual(row, { city: 'Lisbon', n: 2 })
+})

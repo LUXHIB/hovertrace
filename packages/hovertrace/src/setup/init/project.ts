@@ -11,6 +11,7 @@ import {
   hasDatabase,
   major,
   NEXT_CONFIGS,
+  NO_DATABASE,
   NO_PROJECT,
   PRODUCTION,
   readPackage,
@@ -101,7 +102,7 @@ function planNext(root: string, packages: Record<string, string>): Plan {
   const middleware = findMiddleware(root, app)
   if (middleware) plan.notes.push(`If ${middleware} requires sign-in, let /api/hovertrace/* through during development.`)
   if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
-  if (!hasDatabase(packages)) plan.notes.push('Prisma and Drizzle were not found. Without one of them, only WebSocket and server-sent event messages show a source so far.')
+  if (!hasDatabase(packages)) plan.notes.push(`${NO_DATABASE} Without one of them, only WebSocket and server-sent event messages show a source so far.`)
   return plan
 }
 
@@ -126,10 +127,10 @@ function planVite(root: string, packages: Record<string, string>): Plan {
   else plan.manual.push(`App entry: ${manual}`)
 
   if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
-  const databases = packages['@prisma/client'] || packages['drizzle-orm']
+  const databases = hasDatabase(packages)
   if (packages['@react-router/dev'] || packages['@tanstack/react-start']) {
     plan.notes.push('Loader data read with useLoaderData() or the loaderData prop shows the database columns behind it.')
-    if (!databases) plan.notes.push('Prisma and Drizzle were not found. Without one of them, loader values show no database source.')
+    if (!databases) plan.notes.push(`${NO_DATABASE} Without one of them, loader values show no database source.`)
   } else {
     plan.notes.push('Live messages, React state and Zustand are followed. For database values from your own API server, run npx hovertrace init in its folder too.')
   }
@@ -152,7 +153,7 @@ function planServer(root: string, packages: Record<string, string>, scripts: Rec
     plan.manual.push(`Dev script: ${manual}`)
   }
   if (!typescript) plan.notes.push('This server has no tsconfig.json. Only values in .ts files are followed so far.')
-  if (!hasDatabase(packages)) plan.notes.push('Prisma and Drizzle were not found. Only their values show a database source so far.')
+  if (!hasDatabase(packages)) plan.notes.push(`${NO_DATABASE} Only their values show a database source so far.`)
   plan.notes.push('Pages on localhost see these values when they call this server directly or through the Vite proxy. Keep the production start command unchanged.')
   return plan
 }

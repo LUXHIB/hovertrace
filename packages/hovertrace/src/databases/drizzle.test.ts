@@ -4,10 +4,12 @@ import { count, eq, relations, sql, sum } from 'drizzle-orm'
 import { mysqlTable, int, varchar } from 'drizzle-orm/mysql-core'
 import { drizzle as mysql } from 'drizzle-orm/mysql-proxy'
 import { alias, integer, jsonb, pgTable, text, union } from 'drizzle-orm/pg-core'
+import { drizzle as nodePostgres } from 'drizzle-orm/node-postgres'
 import { drizzle as postgres } from 'drizzle-orm/pg-proxy'
 import { sqliteTable, integer as sqliteInteger, text as sqliteText } from 'drizzle-orm/sqlite-core'
 import { drizzle as sqlite } from 'drizzle-orm/sqlite-proxy'
 import { drizzle } from './drizzle.ts'
+import { pg } from './pg.ts'
 import { settled } from '../tracing/promises.ts'
 import { getArrayReads, getLookup, type Read } from '../tracing/reads.ts'
 
@@ -139,4 +141,25 @@ test('records no SQL for rows it cannot tie to a query', async () => {
   const notes = sqliteTable('notes', { id: sqliteInteger().primaryKey(), body: sqliteText() })
   assert.equal(queriesOf((await lite.select().from(notes))[0], 'body')[0]!.sql, 'select "id", "body" from "notes"')
   assert.deepEqual(queriesOf({}, 'body'), [])
+})
+
+test('labels raw SQL with the columns Postgres reports, through a node-postgres pool', async () => {
+  const catalog = [{ table_id: 200, column_id: 3, column_name: 'city', table_name: 'customers', schema_name: 'public', is_primary: false }]
+  const sent: string[] = []
+  const query = async (text: string | { text: string; rowMode?: string }) => {
+    const sql = typeof text === 'string' ? text : text.text
+    sent.push(sql)
+    if (sql.includes('pg_catalog')) return { rows: catalog, fields: [] }
+    if (typeof text === 'object' && text.rowMode === 'array') return { rows: [['paid']], fields: [{ name: 'status', tableID: 100, columnID: 3 }] }
+    return { rows: [{ town: 'Lisbon' }], fields: [{ name: 'town', tableID: 200, columnID: 3 }] }
+  }
+  for (const client of [{ query }, pg({ totalCount: 0, query, connect: async () => ({ query, release() {} }) })]) {
+    sent.length = 0
+    const db = drizzle(nodePostgres({ client: client as never }))
+    const raw = (await db.execute(sql`select city as town from customers`)) as unknown as { rows: object[] }
+    assert.deepEqual(reads(raw.rows[0], 'town'), ['customers.city#null=Lisbon'])
+    const [row] = await db.select({ status: orders.status }).from(orders)
+    assert.deepEqual(reads(row, 'status'), ['orders.status#null=paid'])
+    assert.equal(sent.filter((text) => text.includes('pg_catalog')).length, 1)
+  }
 })

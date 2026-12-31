@@ -1,3 +1,5 @@
+import { catalogOf, hasLookups, isFieldList as isResultFieldList, traceFieldRows, type Catalog, type Field as ResultField } from './catalog.ts'
+import { untracedQuery } from './pg.ts'
 import { databaseQuery, databaseRead, display, replaceMethod as replace, timed, traceRawRows, trackJson } from './database.ts'
 import { promises, throughCallback } from '../tracing/promises.ts'
 import { isPlainObject, setArrayReads, track, type DatabaseQuery, type DatabaseRead, type Read } from '../tracing/reads.ts'
@@ -55,6 +57,7 @@ interface Database {
   query?: Record<string, RelationalBuilder>
   transaction?: Callable
   $count?: Callable
+  $client?: unknown
 }
 
 const traced = shared('drizzle', () => new WeakSet<object>())
@@ -153,7 +156,15 @@ function traceRows(result: unknown, tables: string[], queries: Queries, traceRow
   return rows
 }
 
-function traceRaw(result: unknown, queries: Queries): unknown {
+function traceRaw(result: unknown, queries: Queries, catalog: Catalog | null): unknown {
+  if (catalog && isObject(result) && Array.isArray(result.rows) && isResultFieldList(result.fields)) {
+    const { rows, fields } = result as { rows: unknown[]; fields: ResultField[] }
+    if (hasLookups(rows)) return result
+    return catalog.origins(fields).then(
+      (origins) => (traceFieldRows(rows, fields, origins, queries), result),
+      () => traceRaw(result, queries, null),
+    )
+  }
   if (Array.isArray(result)) {
     if (Array.isArray(result[0])) traceRawRows(result[0], queries)
     else traceRawRows(result, queries)
@@ -163,13 +174,13 @@ function traceRaw(result: unknown, queries: Queries): unknown {
   return result
 }
 
-function traceSession(session: Session, nameOf: (column: Column) => string) {
+function traceSession(session: Session, nameOf: (column: Column) => string, catalog: Catalog | null) {
   if (traced.has(session)) return
   traced.add(session)
   replace(session, 'prepareQuery', (prepare) => (query: { sql: string }, fields: unknown, ...rest: unknown[]) => {
     const prepared = prepare(query, fields, ...rest) as object
     if (isObject(prepared) && isObject(query) && typeof query.sql === 'string') statements.set(prepared, query.sql)
-    if (fields === undefined) return rest.some((item) => typeof item === 'function') ? prepared : traceResults(prepared, traceRaw)
+    if (fields === undefined) return rest.some((item) => typeof item === 'function') ? prepared : traceResults(prepared, (result, queries) => traceRaw(result, queries, catalog))
     if (!isFieldList(fields)) return prepared
     const metadata = rest.find((item): item is { tables: string[] } => isObject(item) && Array.isArray(item.tables))
     const columns = fields.map(({ field }) => field).filter(isColumn)
@@ -224,7 +235,10 @@ export function drizzle<T extends object>(client: T): T {
   const { casing } = database.dialect
   const nameOf = (column: Column) => (column.keyAsName && casing ? casing.getColumnCasing(column) : column.name)
 
-  traceSession(database.session, nameOf)
+  const { client: sessionClient } = database.session as Session & { client?: unknown }
+  const pool = isObject(database.$client) ? database.$client : isObject(sessionClient) ? sessionClient : null
+  const run = pool && typeof pool.query === 'function' ? untracedQuery(pool) : undefined
+  traceSession(database.session, nameOf, pool && run ? catalogOf(pool, run) : null)
   for (const builder of Object.values(database.query ?? {})) {
     if (isRelationalBuilder(builder)) traceRelations(builder, nameOf)
   }

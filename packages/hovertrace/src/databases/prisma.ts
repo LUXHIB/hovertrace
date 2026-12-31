@@ -1,7 +1,9 @@
+import { catalogOf, isFieldList, traceFieldRows, type Catalog } from './catalog.ts'
 import {
-  databaseRead, display, ignoreQueries, queryLog, recordQuery, replaceMethod, timed, traceRawRows, trackJson, withQueryLog,
+  databaseRead, display, ignoreQueries, queryLog, recordFields, recordQuery, replaceMethod, timed, traceRawRows, trackJson, withQueryLog,
   type QueryLog,
 } from './database.ts'
+import { untracedQuery } from './pg.ts'
 import { promises, throughCallback } from '../tracing/promises.ts'
 import { isPlainObject, setArrayReads, track, type DatabaseQuery } from '../tracing/reads.ts'
 import { shared } from '../tracing/shared.ts'
@@ -75,7 +77,14 @@ type Callable = (...args: unknown[]) => unknown
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
 
-function traceQueryable<T>(queryable: T): T {
+function catalogFor(queryable: object): Catalog | null {
+  const { client } = queryable as { client?: unknown }
+  if (!isObject(client) || !('totalCount' in client)) return null
+  const run = untracedQuery(client)
+  return run ? catalogOf(client, run) : null
+}
+
+function traceQueryable<T>(queryable: T, catalog: Catalog | null = null): T {
   if (!isObject(queryable) || traced.has(queryable)) return queryable
   traced.add(queryable)
   for (const method of ['queryRaw', 'executeRaw']) {
@@ -83,14 +92,35 @@ function traceQueryable<T>(queryable: T): T {
       timed(() => run(query, ...rest), (result, durationMs) => (recordQuery(query?.sql, durationMs), result)),
     )
   }
-  replaceMethod(queryable, 'startTransaction', (start) => async (...args: unknown[]) => traceQueryable(await start(...args)))
+  if (catalog) {
+    replaceMethod(queryable, 'performIO', (run) => (...args: unknown[]) =>
+      timed(() => run(...args), (result) => {
+        const { fields } = (isObject(result) ? result : {}) as { fields?: unknown }
+        if (isFieldList(fields)) recordFields(fields, catalog)
+        return result
+      }),
+    )
+  }
+  replaceMethod(queryable, 'startTransaction', (start) => async (...args: unknown[]) => traceQueryable(await start(...args), catalog))
   return queryable
+}
+
+function traceRaw(rows: unknown, log: QueryLog): unknown {
+  const { raw } = log
+  if (!raw || !Array.isArray(rows) || rows.length === 0) return traceRawRows(rows, log.queries)
+  return raw.catalog.origins(raw.fields).then(
+    (origins) => (traceFieldRows(rows, raw.fields, origins, log.queries), rows),
+    () => traceRawRows(rows, log.queries),
+  )
 }
 
 function traceAdapter(factory: unknown) {
   if (!isObject(factory) || traced.has(factory)) return
   traced.add(factory)
-  replaceMethod(factory, 'connect', (connect) => async (...args: unknown[]) => traceQueryable(await connect(...args)))
+  replaceMethod(factory, 'connect', (connect) => async (...args: unknown[]) => {
+    const adapter: unknown = await connect(...args)
+    return isObject(adapter) ? traceQueryable(adapter, catalogFor(adapter)) : adapter
+  })
 }
 
 /**
@@ -155,7 +185,7 @@ function wrapClient<T extends object>(client: T, models: Models, transaction = f
       if ((key === '$queryRaw' || key === '$queryRawUnsafe') && typeof member === 'function') {
         return (...args: unknown[]) => {
           const log = queryLog()
-          return wrapPromise(member.apply(target, args) as object, (rows) => traceRawRows(rows, log.queries), log, transaction)
+          return wrapPromise(member.apply(target, args) as object, (rows) => traceRaw(rows, log), log, transaction)
         }
       }
       if (key === '$transaction' && typeof member === 'function') {

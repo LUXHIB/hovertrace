@@ -7,6 +7,9 @@ const LINKS = [
   { href: '/', label: 'Orders' },
   { href: '/live', label: 'Live basket' },
   { href: '/drizzle', label: 'Drizzle' },
+  { href: '/kysely', label: 'Kysely' },
+  { href: '/pg', label: 'pg' },
+  { href: '/mongo', label: 'Mongoose' },
   { href: '/limits', label: 'Harder cases' },
 ]
 

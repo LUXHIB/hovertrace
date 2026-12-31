@@ -172,7 +172,7 @@ test('sets up React Router and TanStack Start apps in their root route', () => {
     'src/routes/__root.tsx': layout.replace('export default function RootLayout', 'function RootDocument'),
   }))
   assert.deepEqual(start.changes.map(({ file }) => file), ['vite.config.ts', 'src/routes/__root.tsx'])
-  assert.match(start.notes.join('\n'), /Prisma and Drizzle were not found/)
+  assert.match(start.notes.join('\n'), /Prisma, Drizzle, Kysely, pg and Mongoose were not found/)
 })
 
 test('adds the register flag to a server dev script, once', () => {

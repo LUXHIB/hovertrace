@@ -89,7 +89,16 @@ export const RUNNER = /(?<=^|[\s;&|(])(?:tsx(?:\s+watch)?|node)(?=\s)/
 export const REGISTER = '--import hovertrace/register'
 export const PRODUCTION = /\bNODE_ENV=production\b/
 
-export const hasDatabase = (packages: Record<string, string>) => Boolean(packages['@prisma/client'] || packages['drizzle-orm'])
+export const DATABASES: [pkg: string, label: string][] = [
+  ['@prisma/client', 'Prisma'],
+  ['drizzle-orm', 'Drizzle'],
+  ['kysely', 'Kysely'],
+  ['pg', 'pg'],
+  ['mongoose', 'Mongoose'],
+]
+export const NO_DATABASE = 'Prisma, Drizzle, Kysely, pg and Mongoose were not found.'
+export const databasesIn = (packages: Record<string, string>) => DATABASES.filter(([name]) => packages[name]).map(([, label]) => label)
+export const hasDatabase = (packages: Record<string, string>) => databasesIn(packages).length > 0
 
 export function detectKind({ packages, scripts }: Package): Kind | undefined {
   if (packages.next) return 'next'
