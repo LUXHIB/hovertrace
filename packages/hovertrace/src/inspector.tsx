@@ -1,18 +1,30 @@
 'use client'
 
 import { useEffect } from 'react'
+import { configuredEditor } from './editors.ts'
+import { createHistory } from './history.ts'
 import { createPanel } from './panel.ts'
 import { resolveOrigins } from './resolve.ts'
 
 const TRACED = '[data-origin], [data-untraced]'
 
+function buildEditor(): string | undefined {
+  try {
+    return process.env.HOVERTRACE_EDITOR
+  } catch {
+    return undefined
+  }
+}
+
 export function Inspector() {
   useEffect(() => {
     if (process.env.NODE_ENV !== 'development') return
-    const panel = createPanel()
+    const panel = createPanel(configuredEditor(buildEditor(), 'HOVERTRACE_EDITOR'))
     let current: Element | null = null
     let pinned = false
-    const changes = new MutationObserver(() => current instanceof HTMLElement && !pinned && void render(current))
+    const refresh = () => current instanceof HTMLElement && !pinned && void render(current)
+    const changes = new MutationObserver(refresh)
+    const history = createHistory(TRACED, (target) => target === current && refresh())
 
     function close() {
       changes.disconnect()
@@ -33,12 +45,12 @@ export function Inspector() {
       const { origin, untraced } = target.dataset
       if (origin === undefined) {
         if (untraced === undefined) panel.hide()
-        else panel.showUntraced(target, JSON.parse(untraced))
+        else panel.showUntraced(target, JSON.parse(untraced), history.earlier(target))
         return
       }
       const origins = await resolveOrigins(origin).catch(() => null)
       if (current !== target || origin !== target.dataset.origin) return
-      if (origins) panel.show(target, origins)
+      if (origins) panel.show(target, origins, history.earlier(target))
       else panel.showFailure(target)
     }
 
@@ -68,6 +80,7 @@ export function Inspector() {
     document.addEventListener('keydown', onKeyDown)
     return () => {
       changes.disconnect()
+      history.stop()
       document.removeEventListener('pointerover', onPointerOver)
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('keydown', onKeyDown)

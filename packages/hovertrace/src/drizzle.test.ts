@@ -110,3 +110,33 @@ test('leaves clients it does not recognise alone', () => {
   drizzle(newer)
   assert.equal(newer.query.users.findMany, findMany)
 })
+
+const queriesOf = (row: unknown, key: string) =>
+  (getLookup(row)?.(key) ?? []).flatMap((read) => (read.kind === 'database' ? (read.queries ?? []) : []))
+
+test('records the SQL and timing of each query, without parameter values', async () => {
+  const db = connect([[1, 7, 'paid']])
+  const [row] = await db.select().from(orders).where(eq(orders.status, 'secret-value'))
+  const [query] = queriesOf(row, 'status')
+  assert.equal(query!.sql, 'select "id", "customer_id", "status" from "orders" where "orders"."status" = $1')
+  assert.ok(query!.durationMs >= 0)
+  assert.doesNotMatch(JSON.stringify(getLookup(row)?.('status')), /secret-value/)
+})
+
+test('records SQL for relational, raw and prepared queries', async () => {
+  const order = await connect([[1, 7, 'paid', [7, 'Maya', null]]]).query.orders.findFirst({ where: eq(orders.id, 1), with: { customer: true } })
+  const [relational] = queriesOf(order!.customer, 'fullName')
+  assert.match(relational!.sql, /^select .* from "orders" .*limit \$3$/)
+  const raw = (await connect([{ city: 'Lisbon' }]).execute(sql`select city from customers where id = ${7}`)) as unknown as object[]
+  assert.equal(queriesOf(raw[0], 'city')[0]!.sql, 'select city from customers where id = $1')
+  const prepared = connect([[1, 7, 'paid']]).select().from(orders).prepare('orders')
+  const [first, second] = [(await prepared.execute())[0], (await prepared.execute())[0]]
+  assert.notEqual(queriesOf(first, 'status')[0], queriesOf(second, 'status')[0])
+})
+
+test('records no SQL for rows it cannot tie to a query', async () => {
+  const lite = drizzle(sqlite(async () => ({ rows: [[1, 'Hi']] }), { schema: {} }))
+  const notes = sqliteTable('notes', { id: sqliteInteger().primaryKey(), body: sqliteText() })
+  assert.equal(queriesOf((await lite.select().from(notes))[0], 'body')[0]!.sql, 'select "id", "body" from "notes"')
+  assert.deepEqual(queriesOf({}, 'body'), [])
+})

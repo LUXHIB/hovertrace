@@ -1,7 +1,10 @@
-import type { Plugin, ResolvedConfig } from 'vite'
+import { loadEnv, type Plugin, type ResolvedConfig } from 'vite'
+import { configuredEditor, type HovertraceOptions } from './editors.ts'
 import { load } from './store.ts'
 import { instrument } from './transform.ts'
 import { VERSION } from './version.ts'
+
+export type { Editor, HovertraceOptions } from './editors.ts'
 
 const ROUTE = /^\/api\/hovertrace\/([^/?#]+)/
 
@@ -30,12 +33,18 @@ async function askBackends(origins: string[], id: string): Promise<unknown> {
   return undefined
 }
 
-export function hovertrace(): Plugin {
+export function hovertrace(options: HovertraceOptions = {}): Plugin {
   let config: ResolvedConfig
   return {
     name: 'hovertrace',
     apply: 'serve',
     enforce: 'pre',
+    config(user, { mode }) {
+      const directory = user.envDir === false ? undefined : (user.envDir ?? user.root ?? process.cwd())
+      const fromEnv = process.env.HOVERTRACE_EDITOR ?? (directory ? loadEnv(mode, directory, 'HOVERTRACE_').HOVERTRACE_EDITOR : undefined)
+      const editor = configuredEditor(options.editor, 'hovertrace()') ?? configuredEditor(fromEnv, 'HOVERTRACE_EDITOR')
+      return { define: { 'process.env.HOVERTRACE_EDITOR': JSON.stringify(editor ?? '') } }
+    },
     configResolved(resolved) {
       config = resolved
     },
