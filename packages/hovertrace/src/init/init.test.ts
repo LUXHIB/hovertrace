@@ -114,6 +114,7 @@ test('puts the Vite plugin first and keeps the config style', () => {
   assert.match(editViteConfig('export default defineConfig(({ mode }) => ({ plugins: [] }))\n', 'vite.config.ts')!, /plugins: \[hovertrace\(\)\]/)
   assert.match(editViteConfig('const config = {\n  base: "/app/",\n}\nexport default config\n', 'vite.config.js')!, /\{\n {2}plugins: \[hovertrace\(\)\],\n {2}base/)
   assert.match(editViteConfig('module.exports = { plugins: [a()] }\n', 'vite.config.cjs')!, /^const \{ hovertrace \} = require\("hovertrace\/vite"\)\n.*\[hovertrace\(\), a\(\)\]/s)
+  assert.match(editViteConfig('export default defineConfig({\n  plugins: [\n    devtools(),\n    react(),\n  ],\n})\n', 'vite.config.ts')!, /plugins: \[\n {4}hovertrace\(\),\n {4}devtools\(\),\n/)
   assert.equal(editViteConfig('export default defineConfig({ plugins: getPlugins() })\n', 'vite.config.ts'), null)
   assert.equal(editViteConfig('export default defineConfig(async () => load())\n', 'vite.config.ts'), null)
 })
@@ -149,6 +150,29 @@ test('sets up a Vite framework root and creates a missing config', () => {
   assert.match(plan.changes[0]!.content, /plugins: \[hovertrace\(\)\]/)
   assert.deepEqual(planSetup(project({ 'package.json': vitePackage })).manual, ['App entry: render <Inspector /> from "hovertrace/inspector" once, next to your app.'])
   assert.throws(() => planSetup(project({ 'package.json': '{"devDependencies":{"vite":"^6.0.0"}}' })), /Vite 7 or later/)
+})
+
+test('sets up React Router and TanStack Start apps in their root route', () => {
+  const routerConfig = `import { reactRouter } from "@react-router/dev/vite";\nimport { defineConfig } from "vite";\n\nexport default defineConfig({\n  plugins: [reactRouter()],\n});\n`
+  const router = planSetup(project({
+    'package.json': JSON.stringify({ dependencies: { 'react-router': '^7', 'drizzle-orm': '^0.45' }, devDependencies: { vite: '^8', '@react-router/dev': '^7' } }),
+    'tsconfig.json': '{}',
+    'vite.config.ts': routerConfig,
+    'app/root.tsx': layout.replace('RootLayout', 'Layout'),
+  }))
+  assert.deepEqual(router.changes.map(({ file }) => file), ['vite.config.ts', 'app/root.tsx'])
+  assert.match(router.changes[0]!.content, /plugins: \[hovertrace\(\), reactRouter\(\)\]/)
+  assert.match(router.changes[1]!.content, /<Inspector \/>\n {6}<\/body>/)
+  assert.deepEqual(router.notes, ['Loader data read with useLoaderData() or the loaderData prop shows the database columns behind it.'])
+
+  const start = planSetup(project({
+    'package.json': JSON.stringify({ dependencies: { '@tanstack/react-start': '^1' }, devDependencies: { vite: '^8' } }),
+    'tsconfig.json': '{}',
+    'vite.config.ts': 'import { tanstackStart } from "@tanstack/react-start/plugin/vite"\nconst config = defineConfig({ plugins: [tanstackStart()] })\nexport default config\n',
+    'src/routes/__root.tsx': layout.replace('export default function RootLayout', 'function RootDocument'),
+  }))
+  assert.deepEqual(start.changes.map(({ file }) => file), ['vite.config.ts', 'src/routes/__root.tsx'])
+  assert.match(start.notes.join('\n'), /Prisma and Drizzle were not found/)
 })
 
 test('adds the register flag to a server dev script, once', () => {

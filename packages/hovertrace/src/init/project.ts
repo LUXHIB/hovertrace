@@ -154,7 +154,13 @@ function planVite(root: string, packages: Record<string, string>): Plan {
   else plan.manual.push(`App entry: ${manual}`)
 
   if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
-  plan.notes.push('Live messages, React state and Zustand are followed. Database values from a separate API server show no source yet.')
+  const databases = packages['@prisma/client'] || packages['drizzle-orm']
+  if (packages['@react-router/dev'] || packages['@tanstack/react-start']) {
+    plan.notes.push('Loader data read with useLoaderData() or the loaderData prop shows the database columns behind it.')
+    if (!databases) plan.notes.push('Prisma and Drizzle were not found. Without one of them, loader values show no database source.')
+  } else {
+    plan.notes.push('Live messages, React state and Zustand are followed. For database values from your own API server, run npx hovertrace init in its folder too.')
+  }
   return plan
 }
 

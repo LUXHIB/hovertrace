@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
 import type { Plugin, ResolvedConfig } from 'vite'
 import { load } from './store.ts'
 import { instrument } from './transform.ts'
@@ -14,6 +16,20 @@ function proxyOrigins(config: ResolvedConfig): string[] {
     }
   })
   return [...new Set(origins.filter((origin) => origin !== undefined))]
+}
+
+function resolvable(root: string, name: string): boolean {
+  try {
+    createRequire(join(root, 'package.json')).resolve(name)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function prebundled(root: string): string[] {
+  if (!resolvable(root, 'hovertrace/runtime')) return []
+  return resolvable(root, 'react') ? ['hovertrace/runtime', 'hovertrace/element', 'hovertrace/inspector'] : ['hovertrace/runtime']
 }
 
 async function askBackends(origins: string[], id: string): Promise<unknown> {
@@ -35,6 +51,9 @@ export function hovertrace(): Plugin {
     name: 'hovertrace',
     apply: 'serve',
     enforce: 'pre',
+    config(user) {
+      return { optimizeDeps: { include: prebundled(resolve(user.root ?? '.')) } }
+    },
     configResolved(resolved) {
       config = resolved
     },
@@ -54,9 +73,9 @@ export function hovertrace(): Plugin {
       })
     },
     transform: {
-      filter: { id: { include: /\.tsx?$/, exclude: /\/node_modules\// } },
+      filter: { id: { include: /\.tsx?(\?|$)/, exclude: [/\/node_modules\//, /[?&](raw|url|worker|sharedworker|inline)\b/] } },
       handler(code, id) {
-        return instrument(code, id, config.root)
+        return instrument(code, id.replace(/\?.*$/, ''), config.root)
       },
     },
   }

@@ -139,7 +139,13 @@ export function editViteConfig(source: string, file: string): string | null {
   if (plugins) {
     if (!t.isArrayExpression(plugins.value)) return null
     const [first] = plugins.value.elements
-    insertion = first ? { at: first.start!, text: 'hovertrace(), ' } : { at: plugins.value.start! + 1, text: 'hovertrace()' }
+    if (!first) insertion = { at: plugins.value.start! + 1, text: 'hovertrace()' }
+    else {
+      const lineStart = source.lastIndexOf('\n', first.start! - 1) + 1
+      const indent = source.slice(lineStart, first.start!)
+      const ownLine = lineStart > plugins.value.start! && indent.trim() === ''
+      insertion = { at: first.start!, text: ownLine ? `hovertrace(),\n${indent}` : 'hovertrace(), ' }
+    }
   } else {
     const [first] = config.properties
     if (!first) insertion = { at: config.start! + 1, text: ' plugins: [hovertrace()] ' }
