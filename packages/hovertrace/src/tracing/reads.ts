@@ -42,6 +42,10 @@ export interface MessageRead {
   value: string | null
   receivedAt: number
   code: CodeLocation[]
+  /** Content id of the message text, under which a traced server saved what it sent. */
+  traceId?: string
+  /** Server to ask for that trace when it is not the page's own. */
+  origin?: string
 }
 
 export type Read = DatabaseRead | ResponseRead | MessageRead

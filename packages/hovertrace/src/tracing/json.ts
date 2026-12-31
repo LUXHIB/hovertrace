@@ -36,10 +36,26 @@ export function parse(...args: Parameters<typeof JSON.parse>): unknown {
   return reader ? mark(value, reader) : value
 }
 
-export function rememberMessage(text: string, source: string, receivedAt = Date.now()) {
+export interface MessageServer {
+  origin?: string
+}
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** The server that sent a message, if the page may ask it for traces: its own origin or one on this machine. */
+export function messageServer(url: URL, pageOrigin: string): MessageServer | undefined {
+  const protocol = url.protocol === 'wss:' ? 'https:' : url.protocol === 'ws:' ? 'http:' : url.protocol
+  if (protocol !== 'http:' && protocol !== 'https:') return undefined
+  const origin = `${protocol}//${url.host}`
+  if (origin === pageOrigin) return {}
+  return LOOPBACK.has(url.hostname) ? { origin } : undefined
+}
+
+export function rememberMessage(text: string, source: string, receivedAt = Date.now(), server?: MessageServer) {
+  const link = server ? { traceId: textId(text), ...(server.origin ? { origin: server.origin } : {}) } : {}
   remember(text, (path, value, labels) => {
     const shown = typeof value === 'object' && value !== null ? null : String(value)
-    const read: MessageRead = { kind: 'message', source, path, labels, value: shown, receivedAt, code: [] }
+    const read: MessageRead = { kind: 'message', source, path, labels, value: shown, receivedAt, code: [], ...link }
     return [read]
   })
 }
@@ -57,9 +73,10 @@ function patchMessages(): boolean {
       const { target } = this
       if (typeof data === 'string' && !seen.has(this) && (target instanceof WebSocket || target instanceof EventSource)) {
         seen.add(this)
-        const { origin, protocol, host, pathname } = new URL(target.url)
+        const url = new URL(target.url)
+        const { origin, protocol, host, pathname } = url
         const source = `${origin === 'null' ? `${protocol}//${host}` : origin}${pathname}`
-        if (!pathname.startsWith('/_next/')) rememberMessage(data, source)
+        if (!pathname.startsWith('/_next/')) rememberMessage(data, source, Date.now(), messageServer(url, location.origin))
       }
       return data
     },
