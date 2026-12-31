@@ -21,6 +21,12 @@ export function Summary() {
   if (!data) return <p>Loading orders…</p>
 
   const open = data.orders.filter((order) => order.status === 'open')
+  let paid = 0
+  const byStatus: Record<string, number> = {}
+  for (const order of data.orders) {
+    if (order.status === 'paid') paid++
+    byStatus[order.status] = (byStatus[order.status] ?? 0) + order.total
+  }
 
   return (
     <>
@@ -36,6 +42,18 @@ export function Summary() {
         <div>
           <dt>Open orders</dt>
           <dd id="open-count">{open.length}</dd>
+        </div>
+        <div>
+          <dt>Paid orders</dt>
+          <dd id="paid-count">{paid}</dd>
+        </div>
+        <div>
+          <dt>Open order value</dt>
+          <dd id="open-value">{formatMoney(byStatus.open ?? 0)}</dd>
+        </div>
+        <div>
+          <dt>Orders listed</dt>
+          <dd id="order-rows">{data.orders.length}</dd>
         </div>
         <div>
           <dt>Largest order</dt>

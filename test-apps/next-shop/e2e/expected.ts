@@ -23,6 +23,9 @@ export const pages: Record<string, Expected> = {
     '#order-count': ['count(orders)'],
     '#items-sold': ['sum(order_items.quantity)'],
     '#open-count': ['orders.status'],
+    '#paid-count': ['orders.status'],
+    '#open-value': [...total, 'orders.status'],
+    '#order-rows': ['orders: number of rows returned'],
     '#largest': total,
     ...Object.fromEntries(
       [1042, 1043, 1044].flatMap((id) => [
