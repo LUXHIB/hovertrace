@@ -19,8 +19,10 @@ Follow "Try it" in the [README](README.md).
 | `packages/hovertrace/src/prisma.ts`, `drizzle.ts` | Label database results with table, column and row |
 | `packages/hovertrace/src/database.ts`, `promises.ts` | Shared helpers for database libraries |
 | `packages/hovertrace/src/panel.ts` | The panel shown on hover |
+| `packages/hovertrace/src/next.ts`, `vite.ts` | Hook the build step into Next.js and Vite |
 | `packages/hovertrace/src/init/` | The `hovertrace init` setup command |
-| `shop/` | A normal app used to test all of it. It has no Hovertrace labels. |
+| `shop/` | A normal Next.js app used to test all of it. It has no Hovertrace labels. |
+| `vite-shop/` | A Vite app with live prices, to test the Vite plugin. It needs no database. |
 
 ## Make a change
 

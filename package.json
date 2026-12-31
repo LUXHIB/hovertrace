@@ -11,8 +11,8 @@
     "live": "pnpm --filter shop live",
     "test": "pnpm build:tracer && pnpm --filter hovertrace test",
     "typecheck": "pnpm -r typecheck",
-    "test:browser": "pnpm --filter shop test:browser",
-    "test:production": "pnpm --filter shop build && pnpm --filter shop test:production"
+    "test:browser": "pnpm --filter shop test:browser && pnpm --filter vite-shop test:browser",
+    "test:production": "pnpm --filter shop build && pnpm --filter shop test:production && pnpm --filter vite-shop test:production"
   },
   "license": "MIT",
   "packageManager": "pnpm@10.18.0",

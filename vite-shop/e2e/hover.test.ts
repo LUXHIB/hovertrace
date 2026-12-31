@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { connect } from 'node:net'
+import { resolve } from 'node:path'
+import { after, before, test } from 'node:test'
+import { chromium, type Browser, type Page } from 'playwright-core'
+
+const root = resolve(import.meta.dirname, '..')
+const PORT = 4490
+let browser: Browser
+let server: ChildProcess | undefined
+
+const isOpen = (port: number) =>
+  new Promise<boolean>((done) => {
+    const socket = connect(port, '127.0.0.1')
+    socket.once('connect', () => (socket.destroy(), done(true)))
+    socket.once('error', () => done(false))
+  })
+
+before(async () => {
+  if (!(await isOpen(PORT))) {
+    server = spawn(resolve(root, 'node_modules/.bin/vite'), ['--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
+      cwd: root,
+      stdio: ['ignore', 'ignore', 'inherit'],
+    })
+    for (let attempt = 0; attempt < 120 && !(await isOpen(PORT)); attempt++) await new Promise((done) => setTimeout(done, 250))
+  }
+  browser = await chromium.launch({ channel: 'chrome' })
+})
+
+after(async () => {
+  await browser?.close()
+  server?.kill()
+})
+
+async function open(): Promise<{ page: Page; errors: string[] }> {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto(`http://127.0.0.1:${PORT}/`, { timeout: 60_000 })
+  await page.locator('.hovertrace').waitFor({ state: 'attached' })
+  await page.waitForFunction(() => !document.body.innerText.includes('Waiting'))
+  return { page, errors }
+}
+
+async function hover(page: Page, selector: string) {
+  await page.mouse.move(2, 2)
+  await page.locator('.hovertrace').waitFor({ state: 'hidden' })
+  await page.locator(selector).hover()
+  await page.locator('.hovertrace').waitFor({ timeout: 5_000 })
+}
+
+const section = (page: Page, title: string) =>
+  page.locator('.hovertrace section').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+
+test('the panel follows a live price while hovering', async () => {
+  const selector = '#live-1 .price'
+  const { page, errors } = await open()
+  await hover(page, selector)
+  const read = () =>
+    page.evaluate((target) => {
+      const cents = Math.round(Number(document.querySelector(target)!.textContent!.replace(/[^0-9.]/g, '')) * 100)
+      return { cents, panel: document.querySelector('.hovertrace')!.textContent! }
+    }, selector)
+
+  const seen = new Set<number>()
+  for (let attempt = 0; attempt < 60 && seen.size < 3; attempt++) {
+    const { cents, panel } = await read()
+    if (panel.includes(`data.priceCents = ${cents}`)) seen.add(cents)
+    await page.waitForTimeout(150)
+  }
+  assert.equal(seen.size, 3)
+  assert.match((await read()).panel, new RegExp(`ws://127\\.0\\.0\\.1:${PORT}/prices`))
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('a total adds up every live price it read', async () => {
+  const { page } = await open()
+  await hover(page, '#live-total')
+  const messages = await section(page, 'Live message').textContent()
+  assert.match(messages!, /Desk lamp/)
+  assert.match(messages!, /Dot grid notebook/)
+  assert.match((await section(page, 'Code').textContent())!, /src\/LiveBasket\.tsx:\d+.*total \+=/)
+  await page.close()
+})
+
+test('the panel says when a value has no source', async () => {
+  const { page } = await open()
+  await hover(page, '#no-source')
+  assert.ok(await section(page, 'No source found').count())
+  assert.match((await section(page, 'Code').textContent())!, /src\/App\.tsx:\d+.*FREE_SHIPPING_CENTS/)
+  await page.close()
+})

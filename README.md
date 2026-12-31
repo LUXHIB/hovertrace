@@ -1,12 +1,12 @@
 # Hovertrace
 
-Hover over any value in a Next.js app to see where it came from: the live message or API response, the lines of code that changed it, and the database columns and rows behind it.
+Hover over any value in a Next.js or Vite app to see where it came from: the live message or API response, the lines of code that changed it, and the database columns and rows behind it.
 
 ![Hovering over a live basket total. A panel lists the live price messages, the lines of code and the database columns behind it, and updates as prices change.](docs/demo.gif)
 
 You don't label anything by hand. A build step follows values through your code while you develop, and production builds leave it out.
 
-> Early and experimental. It has been tested with Next.js 16 (Turbopack), React 19, Prisma 6 and 7, and Drizzle 0.45 (Postgres).
+> Early and experimental. It has been tested with Next.js 16 (Turbopack), Vite 8, React 19, Prisma 6 and 7, and Drizzle 0.45 (Postgres).
 
 ## Try it
 
@@ -21,6 +21,8 @@ pnpm bootstrap   # builds Hovertrace, creates tables and sample data
 pnpm dev         # http://localhost:4478
 pnpm live        # optional, in its own terminal: prices for /live
 ```
+
+For the Vite example, which needs no database: `pnpm --filter vite-shop dev` and open http://127.0.0.1:4490.
 
 Hover to inspect, Option-click (Alt-click) to keep the panel open, Escape to close.
 
@@ -55,6 +57,22 @@ It installs Hovertrace with the package manager your app already uses. `init` wr
 
 </details>
 
+### Vite
+
+`init` doesn't set up Vite apps yet. Add the plugin before your framework plugin in `vite.config.ts`:
+
+```ts
+import react from '@vitejs/plugin-react'
+import { hovertrace } from 'hovertrace/vite'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  plugins: [hovertrace(), react()],
+})
+```
+
+Then render `<Inspector />` from `hovertrace/inspector` once, next to your app. The plugin serves traces itself, so no route is needed, and it does nothing in `vite build`.
+
 If you use middleware for sign-in, let `/api/hovertrace/*` through during development.
 
 **Keep the development server private.** Anyone who can reach it can read traced database values through that route. The route returns 404 in production.
@@ -70,7 +88,8 @@ If you use middleware for sign-in, let `/api/hovertrace/*` through during develo
 
 ## Known gaps
 
-- Only the App Router, Turbopack, and `.ts` and `.tsx` files are supported
+- Only `.ts` and `.tsx` files are followed. In Next.js, only the App Router and Turbopack are supported.
+- In a Vite app, values from a separate API server show no database source yet. Live messages, React state and Zustand are followed.
 - Values from other databases or outside APIs, and values written in your code, show "No source found" with the line of code
 - Drizzle 1.0 (still a release candidate) runs normally but its values show no source. With Drizzle 0.45, `db.batch()` and relational `extras` show none either. SQLite and MySQL are only covered by code tests, not a real database.
 - Batch `$transaction([...])` results show no trace

@@ -1,9 +1,10 @@
 {
   "name": "hovertrace",
   "version": "0.2.0",
-  "description": "Hover over any value in a Next.js app to see the code, API and database columns it came from.",
+  "description": "Hover over any value in a Next.js or Vite app to see the code, API and database columns it came from.",
   "keywords": [
     "nextjs",
+    "vite",
     "prisma",
     "drizzle",
     "devtools",
@@ -46,7 +47,11 @@
       "types": "./dist/route.d.ts",
       "default": "./dist/route.js"
     },
-    "./loader": "./dist/loader.js"
+    "./loader": "./dist/loader.js",
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    }
   },
   "scripts": {
     "build": "tsc",
@@ -59,7 +64,8 @@
   },
   "peerDependencies": {
     "next": ">=16",
-    "react": ">=19"
+    "react": ">=19",
+    "vite": ">=7"
   },
   "devDependencies": {
     "@types/babel__core": "^7.20.5",
@@ -69,6 +75,15 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
   }
 }
