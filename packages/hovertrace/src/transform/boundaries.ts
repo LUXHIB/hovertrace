@@ -11,7 +11,17 @@ function importSource(path: NodePath, name: string): string | undefined {
   return t.isImportDeclaration(declaration) ? declaration.source.value : undefined
 }
 
+function namespaceLibrary(path: NodePath, callee: t.MemberExpression): Library | undefined {
+  if (callee.computed || !t.isIdentifier(callee.object) || !t.isIdentifier(callee.property)) return undefined
+  const binding = path.scope.getBinding(callee.object.name)?.path.node
+  if (!t.isImportDefaultSpecifier(binding) && !t.isImportNamespaceSpecifier(binding)) return undefined
+  const source = importSource(path, callee.object.name)
+  const { name } = callee.property
+  return LIBRARIES.find((library) => library.name === name && library.from !== undefined && source !== undefined && library.from.test(source))
+}
+
 function libraryOf(path: NodePath, callee: t.Node): Library | undefined {
+  if (t.isMemberExpression(callee)) return namespaceLibrary(path, callee)
   if (!t.isIdentifier(callee)) return undefined
   const binding = path.scope.getBinding(callee.name)?.path.node
   const imported = t.isImportSpecifier(binding)

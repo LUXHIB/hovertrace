@@ -7,6 +7,9 @@
     "vite",
     "prisma",
     "drizzle",
+    "kysely",
+    "postgres",
+    "mongoose",
     "devtools",
     "debugging",
     "data-lineage"
@@ -80,9 +83,13 @@
   "devDependencies": {
     "@types/babel__core": "^7.20.5",
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
     "drizzle-orm": "^0.45.4",
+    "kysely": "^0.29.10",
+    "mongoose": "^8.24.15",
     "next": "16.5.3",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tsx": "^4.23.18",

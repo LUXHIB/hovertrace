@@ -173,11 +173,20 @@ test('marks shown text that has no source, and only then', () => {
 })
 
 test('traces a library only when it comes from the right package', async () => {
-  const wrapped = async (source: string) => /_inspect\.(drizzle|store|prisma)\(/.exec(await instrument(source, '/app/db.ts', '/app'))?.[1]
+  const wrapped = async (source: string) =>
+    /_inspect\.(drizzle|store|prisma|kysely|pg|mongoose)\(/.exec(await instrument(source, '/app/db.ts', '/app'))?.[1]
   assert.equal(await wrapped(`import { drizzle } from 'drizzle-orm/node-postgres'\nexport const db = drizzle(url, { schema })`), 'drizzle')
   assert.equal(await wrapped(`import { drizzle as connect } from 'drizzle-orm/libsql'\nexport const db = connect<Schema>(url)`), 'drizzle')
   assert.equal(await wrapped(`import { drizzle } from './my-helper'\nexport const db = drizzle(url)`), undefined)
   assert.equal(await wrapped(`import { create } from 'zustand'\nexport const useStore = create<State>()((set) => ({}))`), 'store')
   assert.equal(await wrapped(`import { create } from 'other'\nexport const useStore = create((set) => ({}))`), undefined)
   assert.equal(await wrapped(`import { PrismaClient } from './generated/client'\nexport const prisma = new PrismaClient()`), 'prisma')
+  assert.equal(await wrapped(`import { Kysely } from 'kysely'\nexport const db = new Kysely<DB>({ dialect })`), 'kysely')
+  assert.equal(await wrapped(`import { Pool } from 'pg'\nexport const pool = new Pool()`), 'pg')
+  assert.equal(await wrapped(`import pg from 'pg'\nexport const client = new pg.Client(url)`), 'pg')
+  assert.equal(await wrapped(`import * as pg from 'pg'\nexport const pool = new pg.Pool()`), 'pg')
+  assert.equal(await wrapped(`import { Pool } from './pool'\nexport const pool = new Pool()`), undefined)
+  assert.equal(await wrapped(`import { model } from 'mongoose'\nexport const User = model('User', schema)`), 'mongoose')
+  assert.equal(await wrapped(`import mongoose from 'mongoose'\nexport const User = mongoose.models.User ?? mongoose.model('User', schema)`), 'mongoose')
+  assert.equal(await wrapped(`const mongoose = { model: (name: string) => name }\nexport const User = mongoose.model('User')`), undefined)
 })

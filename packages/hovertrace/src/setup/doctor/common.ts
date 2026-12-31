@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { findPackageManager, hasDatabase, installedVersion, type Kind, type Package } from '../detect.ts'
+import { databasesIn, findPackageManager, installedVersion, NO_DATABASE, type Kind, type Package } from '../detect.ts'
 import { VERSION } from '../../version.ts'
 import type { Checks } from './checks.ts'
 
@@ -36,9 +36,9 @@ export function checkNode(kind: Kind, { module }: Package, nodeVersion: string, 
 
 export function checkDatabase(root: string, { packages }: Package, kind: Kind, checks: Checks) {
   checks.group = 'Data sources'
-  const found = [packages['@prisma/client'] && 'Prisma', packages['drizzle-orm'] && 'Drizzle'].filter(Boolean)
-  if (hasDatabase(packages)) checks.ok(`${found.join(' and ')} found. Database values show their table, column and row.`)
-  else if (kind === 'vite') checks.note('Prisma and Drizzle were not found here. Database values can still come from an API server traced with --import hovertrace/register.')
-  else checks.note('Prisma and Drizzle were not found. Only their values show a database source so far.')
+  const found = databasesIn(packages)
+  if (found.length > 0) checks.ok(`${new Intl.ListFormat('en').format(found)} found. Database values show their table, column and row.`)
+  else if (kind === 'vite') checks.note(`${NO_DATABASE} Database values can still come from an API server traced with --import hovertrace/register.`)
+  else checks.note(`${NO_DATABASE} Only their values show a database source so far.`)
   if (!existsSync(join(root, 'tsconfig.json'))) checks.note('This project has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
 }

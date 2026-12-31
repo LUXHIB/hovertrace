@@ -1,14 +1,22 @@
 import { isPlainObject, setArrayReads, track, type DatabaseQuery, type DatabaseRead, type Read } from '../tracing/reads.ts'
 import { shared } from '../tracing/shared.ts'
+import type { Catalog, Field } from './catalog.ts'
 
 const MAX_SQL = 2000
 const MAX_QUERIES = 20
 
 type Callable = (...args: any[]) => any
 
+export interface RawResult {
+  fields: Field[]
+  catalog: Catalog
+}
+
 export interface QueryLog {
   queries: DatabaseQuery[]
   ignored: boolean
+  /** Column metadata of the one raw query run, or null once a second one makes it ambiguous. */
+  raw?: RawResult | null
 }
 
 interface Storage {
@@ -56,9 +64,15 @@ export function recordQuery(sql: unknown, durationMs: number) {
   if (query) log!.queries.push(query)
 }
 
+export function recordFields(fields: Field[], catalog: Catalog) {
+  const log = storage?.getStore()
+  if (log && !log.ignored) log.raw = log.raw === undefined ? { fields, catalog } : null
+}
+
 export function ignoreQueries(log: QueryLog) {
   log.ignored = true
   log.queries.length = 0
+  log.raw = null
 }
 
 export function timed(run: () => unknown, done: (result: unknown, durationMs: number) => unknown): unknown {
