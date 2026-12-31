@@ -52,6 +52,17 @@ export function editConfig(source: string, file: string): string | null {
   ])
 }
 
+function appendInspector(source: string, element: t.JSXElement | t.JSXFragment): Insertion {
+  const [opening, closing] = t.isJSXElement(element)
+    ? [element.openingElement, element.closingElement]
+    : [element.openingFragment, element.closingFragment]
+  const end = closing!.start!
+  const lineStart = source.lastIndexOf('\n', end - 1) + 1
+  const ownLine = source.slice(lineStart, end).trim() === ''
+  const indent = /^[^\S\n]*\n([^\S\n]*)\S/.exec(source.slice(opening.end!, end))?.[1]
+  return ownLine ? { at: lineStart, text: `${indent ?? `${source.slice(lineStart, end)}  `}<Inspector />\n` } : { at: end, text: '<Inspector />' }
+}
+
 export function editLayout(source: string, file: string): string | null {
   const ast = parse(source, file)
   const bodies: t.JSXElement[] = []
@@ -61,12 +72,82 @@ export function editLayout(source: string, file: string): string | null {
     },
   })
   if (bodies.length === 0) return null
-  const insertions = bodies.map(({ openingElement, closingElement }): Insertion => {
-    const end = closingElement!.start!
-    const lineStart = source.lastIndexOf('\n', end - 1) + 1
-    const ownLine = source.slice(lineStart, end).trim() === ''
-    const indent = /^[^\S\n]*\n([^\S\n]*)\S/.exec(source.slice(openingElement.end!, end))?.[1]
-    return ownLine ? { at: lineStart, text: `${indent ?? `${source.slice(lineStart, end)}  `}<Inspector />\n` } : { at: end, text: '<Inspector />' }
+  return insert(source, [importLine(ast, source, 'Inspector', 'hovertrace/inspector'), ...bodies.map((body) => appendInspector(source, body))])
+}
+
+export function editEntry(source: string, file: string): string | null {
+  const ast = parse(source, file)
+  const roots: (t.JSXElement | t.JSXFragment)[] = []
+  traverse(ast, {
+    CallExpression({ node: { callee, arguments: args } }) {
+      const render = t.isMemberExpression(callee) && t.isIdentifier(callee.property, { name: 'render' })
+      const root = render ? args[0] : t.isIdentifier(callee, { name: 'hydrateRoot' }) ? args[1] : undefined
+      if (t.isJSXElement(root) || t.isJSXFragment(root)) roots.push(root)
+    },
   })
-  return insert(source, [importLine(ast, source, 'Inspector', 'hovertrace/inspector'), ...insertions])
+  if (roots.length !== 1) return null
+  const [root] = roots as [t.JSXElement | t.JSXFragment]
+  const selfClosing = t.isJSXElement(root) && !root.closingElement
+  return insert(source, [
+    importLine(ast, source, 'Inspector', 'hovertrace/inspector'),
+    ...(selfClosing ? [{ at: root.start!, text: '<>' }, { at: root.end!, text: '<Inspector /></>' }] : [appendInspector(source, root)]),
+  ])
+}
+
+function configObjects(ast: t.File, node: t.Node | null | undefined): t.ObjectExpression[] {
+  if (!node) return []
+  if (t.isTSAsExpression(node) || t.isTSSatisfiesExpression(node) || t.isParenthesizedExpression(node)) return configObjects(ast, node.expression)
+  if (t.isObjectExpression(node)) return [node]
+  if (t.isCallExpression(node) && t.isIdentifier(node.callee, { name: 'defineConfig' })) return configObjects(ast, node.arguments[0])
+  if (t.isIdentifier(node)) {
+    for (const statement of ast.program.body) {
+      const declaration = t.isExportNamedDeclaration(statement) ? statement.declaration : statement
+      if (!t.isVariableDeclaration(declaration)) continue
+      const found = declaration.declarations.find(({ id }) => t.isIdentifier(id, { name: node.name }))
+      if (found) return configObjects(ast, found.init)
+    }
+    return []
+  }
+  if (t.isArrowFunctionExpression(node) || t.isFunctionExpression(node) || t.isFunctionDeclaration(node)) {
+    if (!t.isBlockStatement(node.body)) return configObjects(ast, node.body)
+    return node.body.body.flatMap((statement) => (t.isReturnStatement(statement) ? configObjects(ast, statement.argument) : []))
+  }
+  return []
+}
+
+export function editViteConfig(source: string, file: string): string | null {
+  const ast = parse(source, file)
+  let target: t.Node | undefined
+  let commonJs = false
+  for (const node of ast.program.body) {
+    if (t.isExportDefaultDeclaration(node)) target = node.declaration
+    if (!t.isExpressionStatement(node) || !t.isAssignmentExpression(node.expression)) continue
+    const { left, right } = node.expression
+    if (t.isMemberExpression(left) && t.isIdentifier(left.object, { name: 'module' }) && t.isIdentifier(left.property, { name: 'exports' })) {
+      target = right
+      commonJs = true
+    }
+  }
+  const objects = configObjects(ast, target)
+  if (objects.length !== 1) return null
+  const [config] = objects as [t.ObjectExpression]
+  const plugins = config.properties.find(
+    (property): property is t.ObjectProperty =>
+      t.isObjectProperty(property) && !property.computed && (t.isIdentifier(property.key, { name: 'plugins' }) || t.isStringLiteral(property.key, { value: 'plugins' })),
+  )
+  let insertion: Insertion
+  if (plugins) {
+    if (!t.isArrayExpression(plugins.value)) return null
+    const [first] = plugins.value.elements
+    insertion = first ? { at: first.start!, text: 'hovertrace(), ' } : { at: plugins.value.start! + 1, text: 'hovertrace()' }
+  } else {
+    const [first] = config.properties
+    if (!first) insertion = { at: config.start! + 1, text: ' plugins: [hovertrace()] ' }
+    else {
+      const lineStart = source.lastIndexOf('\n', first.start! - 1) + 1
+      const indent = source.slice(lineStart, first.start!)
+      insertion = indent.trim() === '' ? { at: first.start!, text: `plugins: [hovertrace()],\n${indent}` } : { at: first.start!, text: 'plugins: [hovertrace()], ' }
+    }
+  }
+  return insert(source, [importLine(ast, source, 'hovertrace', 'hovertrace/vite', commonJs), insertion])
 }

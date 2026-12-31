@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { withHovertrace } from '../next.ts'
-import { editConfig, editLayout } from './edit.ts'
+import { editConfig, editEntry, editLayout, editViteConfig } from './edit.ts'
 import { planSetup } from './project.ts'
 
 function project(files: Record<string, string>): string {
@@ -81,9 +81,78 @@ test('sets up a JavaScript app and says what is not followed', () => {
 
 test('explains why an app is not supported', () => {
   assert.throws(() => planSetup(project({})), /No package\.json/)
-  assert.throws(() => planSetup(project({ 'package.json': '{}' })), /no Next\.js app/)
+  assert.throws(() => planSetup(project({ 'package.json': '{}' })), /no Next\.js or Vite app/)
   assert.throws(() => planSetup(project({ 'package.json': '{"dependencies":{"next":"15.1.0"}}' })), /16 or later/)
   assert.throws(() => planSetup(project({ 'package.json': nextPackage, 'pages/index.tsx': '' })), /App Router/)
+})
+
+const vitePackage = JSON.stringify({ devDependencies: { vite: '^8.4.0', '@vitejs/plugin-react': '^6' } })
+const viteConfig = `import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  plugins: [react()],
+})
+`
+const main = `import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import App from './App.tsx'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+`
+
+test('puts the Vite plugin first and keeps the config style', () => {
+  assert.equal(
+    editViteConfig(viteConfig, 'vite.config.ts'),
+    `import { hovertrace } from 'hovertrace/vite'\n${viteConfig.replace('[react()]', '[hovertrace(), react()]')}`,
+  )
+  assert.match(editViteConfig('export default defineConfig(({ mode }) => ({ plugins: [] }))\n', 'vite.config.ts')!, /plugins: \[hovertrace\(\)\]/)
+  assert.match(editViteConfig('const config = {\n  base: "/app/",\n}\nexport default config\n', 'vite.config.js')!, /\{\n {2}plugins: \[hovertrace\(\)\],\n {2}base/)
+  assert.match(editViteConfig('module.exports = { plugins: [a()] }\n', 'vite.config.cjs')!, /^const \{ hovertrace \} = require\("hovertrace\/vite"\)\n.*\[hovertrace\(\), a\(\)\]/s)
+  assert.equal(editViteConfig('export default defineConfig({ plugins: getPlugins() })\n', 'vite.config.ts'), null)
+  assert.equal(editViteConfig('export default defineConfig(async () => load())\n', 'vite.config.ts'), null)
+})
+
+test('adds the panel next to the rendered app', () => {
+  assert.equal(
+    editEntry(main, 'src/main.tsx'),
+    `import { Inspector } from 'hovertrace/inspector'\n${main.replace('<App />\n', '<App />\n    <Inspector />\n')}`,
+  )
+  assert.match(editEntry("import App from './App'\nReactDOM.createRoot(root).render(<App />)\n", 'src/main.jsx')!, /render\(<><App \/><Inspector \/><\/>\)/)
+  assert.match(editEntry('hydrateRoot(document, <StrictMode><App /></StrictMode>)\n', 'src/main.tsx')!, /<App \/><Inspector \/><\/StrictMode>/)
+  assert.equal(editEntry('createRoot(root).render(app)\n', 'src/main.tsx'), null)
+})
+
+test('plans a Vite setup from index.html, and nothing the second time', () => {
+  const files = {
+    'package.json': vitePackage,
+    'tsconfig.json': '{}',
+    'vite.config.ts': viteConfig,
+    'index.html': '<div id="root"></div>\n<script src="https://cdn.example/x.js"></script>\n<script type="module" src="/src/main.tsx"></script>\n',
+    'src/main.tsx': main,
+  }
+  const plan = planSetup(project(files))
+  assert.deepEqual(plan.changes.map(({ file, created }) => [file, created]), [['vite.config.ts', false], ['src/main.tsx', false]])
+  assert.deepEqual(plan.manual, [])
+  const changed = Object.fromEntries(plan.changes.map(({ file, content }) => [file, content]))
+  assert.deepEqual(planSetup(project({ ...files, ...changed })).changes, [])
+})
+
+test('sets up a Vite framework root and creates a missing config', () => {
+  const plan = planSetup(project({ 'package.json': vitePackage, 'tsconfig.json': '{}', 'app/root.tsx': layout }))
+  assert.deepEqual(plan.changes.map(({ file, created }) => [file, created]), [['vite.config.ts', true], ['app/root.tsx', false]])
+  assert.match(plan.changes[0]!.content, /plugins: \[hovertrace\(\)\]/)
+  assert.deepEqual(planSetup(project({ 'package.json': vitePackage })).manual, ['App entry: render <Inspector /> from "hovertrace/inspector" once, next to your app.'])
+  assert.throws(() => planSetup(project({ 'package.json': '{"devDependencies":{"vite":"^6.0.0"}}' })), /Vite 7 or later/)
+})
+
+test('prefers Next.js when an app also has Vite', () => {
+  const plan = planSetup(project({ 'package.json': JSON.stringify({ dependencies: { next: '16.0.0' }, devDependencies: { vite: '8.0.0' } }), 'app/layout.tsx': layout }))
+  assert.ok(plan.changes.some(({ file }) => file.startsWith('next.config')))
 })
 
 test('accepts a config object or function', async () => {

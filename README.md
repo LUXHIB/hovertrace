@@ -34,10 +34,10 @@ Inside your app's folder:
 npx hovertrace init   # add --dry-run to see the changes first
 ```
 
-It installs Hovertrace with the package manager your app already uses. `init` wraps your Next.js config, creates one route and adds the panel to your root layout. It keeps your formatting, and tells you if something has to be done by hand. Running it twice is safe.
+It installs Hovertrace with the package manager your app already uses. In a Next.js app, `init` wraps your config, creates one route and adds the panel to your root layout. In a Vite app, it adds the plugin to your config and the panel next to your app. It keeps your formatting, and tells you if something has to be done by hand. Running it twice is safe.
 
 <details>
-<summary>Set it up by hand</summary>
+<summary>Set up Next.js by hand</summary>
 
 1. Wrap your config in `next.config.ts`:
 
@@ -57,9 +57,10 @@ It installs Hovertrace with the package manager your app already uses. `init` wr
 
 </details>
 
-### Vite
+<details>
+<summary>Set up Vite by hand</summary>
 
-`init` doesn't set up Vite apps yet. Add the plugin before your framework plugin in `vite.config.ts`:
+Add the plugin before your framework plugin in `vite.config.ts`:
 
 ```ts
 import react from '@vitejs/plugin-react'
@@ -72,6 +73,8 @@ export default defineConfig({
 ```
 
 Then render `<Inspector />` from `hovertrace/inspector` once, next to your app. The plugin serves traces itself, so no route is needed, and it does nothing in `vite build`.
+
+</details>
 
 If you use middleware for sign-in, let `/api/hovertrace/*` through during development.
 

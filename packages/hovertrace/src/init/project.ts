@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { editConfig, editLayout } from './edit.ts'
+import { editConfig, editEntry, editLayout, editViteConfig } from './edit.ts'
 
 export interface Change {
   file: string
@@ -46,21 +46,14 @@ function findLayouts(root: string, app: string): string[] {
 
 function readPackage(root: string) {
   const file = join(root, 'package.json')
-  if (!existsSync(file)) throw new SetupError('No package.json here. Run this inside your Next.js app folder.')
+  if (!existsSync(file)) throw new SetupError('No package.json here. Run this inside your app folder.')
   const { dependencies = {}, devDependencies = {}, scripts = {} } = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Record<string, string>>
   return { packages: { ...devDependencies, ...dependencies }, scripts }
 }
 
-export function planSetup(root: string): Plan {
-  const { packages, scripts } = readPackage(root)
-  const next = packages.next
-  if (!next) throw new SetupError('This folder has no Next.js app. If you use a monorepo, run this inside the app folder.')
-  const major = /^\D*(\d+)/.exec(next)?.[1]
-  if (major && Number(major) < 16) throw new SetupError(`Hovertrace needs Next.js 16 or later. This app uses ${next}.`)
-  const app = firstExisting(root, ['app', 'src/app'])
-  if (!app) throw new SetupError('No app folder found. Hovertrace supports the App Router only.')
+const major = (range: string) => Number(/^\D*(\d+)/.exec(range)?.[1] ?? Infinity)
 
-  const typescript = existsSync(join(root, 'tsconfig.json'))
+function startPlan(root: string, packages: Record<string, string>) {
   const plan: Plan = {
     installed: 'hovertrace' in packages,
     packageManager: findPackageManager(root),
@@ -80,6 +73,23 @@ export function planSetup(root: string): Plan {
     if (content === null) plan.manual.push(`${file}: ${manual}`)
     else plan.changes.push({ file, content, created: false })
   }
+
+  return { plan, edit, typescript: existsSync(join(root, 'tsconfig.json')) }
+}
+
+export function planSetup(root: string): Plan {
+  const { packages, scripts } = readPackage(root)
+  if (packages.next) return planNext(root, packages, scripts)
+  if (packages.vite) return planVite(root, packages)
+  throw new SetupError('This folder has no Next.js or Vite app. If you use a monorepo, run this inside the app folder.')
+}
+
+function planNext(root: string, packages: Record<string, string>, scripts: Record<string, string>): Plan {
+  const next = packages.next!
+  if (major(next) < 16) throw new SetupError(`Hovertrace needs Next.js 16 or later. This app uses ${next}.`)
+  const app = firstExisting(root, ['app', 'src/app'])
+  if (!app) throw new SetupError('No app folder found. Hovertrace supports the App Router only.')
+  const { plan, edit, typescript } = startPlan(root, packages)
 
   const config = firstExisting(root, ['next.config.ts', 'next.config.mts', 'next.config.mjs', 'next.config.js'])
   if (config) {
@@ -107,3 +117,43 @@ export function planSetup(root: string): Plan {
   return plan
 }
 
+const VITE_CONFIGS = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map((extension) => `vite.config.${extension}`)
+const VITE_ROOTS = ['app/root.tsx', 'app/root.jsx', 'src/routes/__root.tsx', 'app/routes/__root.tsx']
+
+function findViteEntry(root: string): string | undefined {
+  const html = join(root, 'index.html')
+  if (!existsSync(html)) return undefined
+  for (const [tag] of readFileSync(html, 'utf8').matchAll(/<script\b[^>]*>/g)) {
+    const src = /\bsrc=["']([^"']+)["']/.exec(tag)?.[1]
+    if (/\btype=["']module["']/.test(tag) && src && !/^[a-z]+:|^\/\//i.test(src)) {
+      const file = src.replace(/^\//, '')
+      if (existsSync(join(root, file))) return file
+    }
+  }
+  return undefined
+}
+
+function planVite(root: string, packages: Record<string, string>): Plan {
+  const vite = packages.vite!
+  if (major(vite) < 7) throw new SetupError(`Hovertrace needs Vite 7 or later. This app uses ${vite}.`)
+  const { plan, edit, typescript } = startPlan(root, packages)
+
+  const config = firstExisting(root, VITE_CONFIGS)
+  if (config) {
+    edit(config, 'hovertrace/vite', editViteConfig, 'add hovertrace() from "hovertrace/vite" to the start of plugins.')
+  } else {
+    const content = 'import { hovertrace } from "hovertrace/vite";\nimport { defineConfig } from "vite";\n\nexport default defineConfig({\n  plugins: [hovertrace()],\n});\n'
+    plan.changes.push({ file: typescript ? 'vite.config.ts' : 'vite.config.mjs', content, created: true })
+  }
+
+  const manual = 'render <Inspector /> from "hovertrace/inspector" once, next to your app.'
+  const entry = findViteEntry(root)
+  const layout = entry ? undefined : firstExisting(root, VITE_ROOTS)
+  if (entry) edit(entry, 'hovertrace/inspector', editEntry, manual)
+  else if (layout && readFileSync(join(root, layout), 'utf8').includes('<body')) edit(layout, 'hovertrace/inspector', editLayout, manual)
+  else plan.manual.push(`App entry: ${manual}`)
+
+  if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
+  plan.notes.push('Live messages, React state and Zustand are followed. Database values from a separate API server show no source yet.')
+  return plan
+}
