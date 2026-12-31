@@ -7,3 +7,6 @@ generated
 *.tgz
 next-env.d.ts
 .env
+.react-router
+.tanstack
+rr-shop/build

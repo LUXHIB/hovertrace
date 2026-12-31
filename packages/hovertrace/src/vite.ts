@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
 import { loadEnv, type Plugin, type ResolvedConfig } from 'vite'
 import { configuredEditor, type HovertraceOptions } from './editors.ts'
 import { load } from './store.ts'
@@ -18,6 +20,20 @@ function proxyOrigins(config: ResolvedConfig): string[] {
     }
   })
   return [...new Set(origins.filter((origin) => origin !== undefined))]
+}
+
+function resolvable(root: string, name: string): boolean {
+  try {
+    createRequire(join(root, 'package.json')).resolve(name)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function prebundled(root: string): string[] {
+  if (!resolvable(root, 'hovertrace/runtime')) return []
+  return resolvable(root, 'react') ? ['hovertrace/runtime', 'hovertrace/element', 'hovertrace/inspector'] : ['hovertrace/runtime']
 }
 
 async function askBackends(origins: string[], id: string): Promise<unknown> {
@@ -43,7 +59,10 @@ export function hovertrace(options: HovertraceOptions = {}): Plugin {
       const directory = user.envDir === false ? undefined : (user.envDir ?? user.root ?? process.cwd())
       const fromEnv = process.env.HOVERTRACE_EDITOR ?? (directory ? loadEnv(mode, directory, 'HOVERTRACE_').HOVERTRACE_EDITOR : undefined)
       const editor = configuredEditor(options.editor, 'hovertrace()') ?? configuredEditor(fromEnv, 'HOVERTRACE_EDITOR')
-      return { define: { 'process.env.HOVERTRACE_EDITOR': JSON.stringify(editor ?? '') } }
+      return {
+        define: { 'process.env.HOVERTRACE_EDITOR': JSON.stringify(editor ?? '') },
+        optimizeDeps: { include: prebundled(resolve(user.root ?? '.')) },
+      }
     },
     configResolved(resolved) {
       config = resolved
@@ -65,9 +84,9 @@ export function hovertrace(options: HovertraceOptions = {}): Plugin {
       })
     },
     transform: {
-      filter: { id: { include: /\.tsx?$/, exclude: /\/node_modules\// } },
+      filter: { id: { include: /\.tsx?(\?|$)/, exclude: [/\/node_modules\//, /[?&](raw|url|worker|sharedworker|inline)\b/] } },
       handler(code, id) {
-        return instrument(code, id, config.root)
+        return instrument(code, id.replace(/\?.*$/, ''), config.root)
       },
     },
   }

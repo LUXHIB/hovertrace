@@ -9,8 +9,13 @@ export interface Library {
   runtime: string
 }
 
+export const ROUTERS = /^(react-router(-dom)?|@remix-run\/react|@tanstack\/react-(router|start))$/
+export const SERVER_FUNCTIONS = /^@tanstack\/(react-)?start$/
+
 export const LIBRARIES: Library[] = [
   { name: 'PrismaClient', traces: 'instance', runtime: 'prisma' },
   { name: 'drizzle', from: /^drizzle-orm\//, traces: 'result', runtime: 'drizzle' },
   { name: 'create', from: /^zustand$/, traces: 'argument', runtime: 'store' },
+  { name: 'useLoaderData', from: ROUTERS, traces: 'result', runtime: 'loaded' },
+  { name: 'useRouteLoaderData', from: ROUTERS, traces: 'result', runtime: 'loaded' },
 ]

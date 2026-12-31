@@ -1,6 +1,7 @@
 import type { CodeLocation } from './reads.ts'
 
-export { argument, object, property, spread } from './objects.ts'
+export { object, property, spread } from './objects.ts'
+export { argument, loaded, served } from './loaders.ts'
 export { action, returned, selected, sent, state, stateReads, store } from './boundaries.ts'
 export { parse, stringify } from './json.ts'
 export { drizzle } from './drizzle.ts'

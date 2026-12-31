@@ -68,13 +68,13 @@ export function planSetup(root: string): Plan {
   const found = readPackage(root)
   const { packages, scripts } = found
   const kind = detectKind(found)
-  if (kind === 'next') return planNext(root, packages, scripts)
+  if (kind === 'next') return planNext(root, packages)
   if (kind === 'vite') return planVite(root, packages)
   if (kind === 'server') return planServer(root, packages, scripts)
   throw new SetupError(NO_PROJECT)
 }
 
-function planNext(root: string, packages: Record<string, string>, scripts: Record<string, string>): Plan {
+function planNext(root: string, packages: Record<string, string>): Plan {
   const next = packages.next!
   if (major(next) < 16) throw new SetupError(`Hovertrace needs Next.js 16 or later. This app uses ${next}.`)
   const app = findApp(root)
@@ -102,7 +102,6 @@ function planNext(root: string, packages: Record<string, string>, scripts: Recor
   if (middleware) plan.notes.push(`If ${middleware} requires sign-in, let /api/hovertrace/* through during development.`)
   if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
   if (!hasDatabase(packages)) plan.notes.push('Prisma and Drizzle were not found. Without one of them, only WebSocket and server-sent event messages show a source so far.')
-  if (scripts.dev?.includes('--webpack')) plan.notes.push('Your dev script uses --webpack. Hovertrace only works with Turbopack, so remove that flag.')
   return plan
 }
 
@@ -127,7 +126,13 @@ function planVite(root: string, packages: Record<string, string>): Plan {
   else plan.manual.push(`App entry: ${manual}`)
 
   if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
-  plan.notes.push('Live messages, React state and Zustand are followed. Database values from a separate API server show no source yet.')
+  const databases = packages['@prisma/client'] || packages['drizzle-orm']
+  if (packages['@react-router/dev'] || packages['@tanstack/react-start']) {
+    plan.notes.push('Loader data read with useLoaderData() or the loaderData prop shows the database columns behind it.')
+    if (!databases) plan.notes.push('Prisma and Drizzle were not found. Without one of them, loader values show no database source.')
+  } else {
+    plan.notes.push('Live messages, React state and Zustand are followed. For database values from your own API server, run npx hovertrace init in its folder too.')
+  }
   return plan
 }
 

@@ -1,7 +1,7 @@
 import { relative } from 'node:path'
 import { transformSync, type NodePath, type types as t } from '@babel/core'
 import { createBuilder } from './transform/builder.ts'
-import { rewriteAsyncResults, rewriteBoundaries } from './transform/boundaries.ts'
+import { findLoaders, rewriteAsyncResults, rewriteBoundaries, rewriteLoaders } from './transform/boundaries.ts'
 import { rewriteExpressions } from './transform/expressions.ts'
 import { normalizeFunctions } from './transform/functions.ts'
 import { rewriteVariables } from './transform/variables.ts'
@@ -25,6 +25,7 @@ export function instrument(
         visitor: {
           Program(program: NodePath<t.Program>) {
             const builder = createBuilder(program, source, file, relative(root, file))
+            const loaders = findLoaders(program)
             normalizeFunctions(program, builder)
             program.scope.crawl()
             rewriteBoundaries(program, builder, actionModules)
@@ -32,6 +33,7 @@ export function instrument(
             program.scope.crawl()
             rewriteExpressions(program, builder)
             rewriteAsyncResults(program, builder)
+            rewriteLoaders(program, builder, loaders)
             builder.finish()
           },
         },

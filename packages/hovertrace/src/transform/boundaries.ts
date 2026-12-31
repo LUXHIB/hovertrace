@@ -1,6 +1,6 @@
 import { types as t, type NodePath } from '@babel/core'
 import type { Builder } from './builder.ts'
-import { LIBRARIES, type Library } from './libraries.ts'
+import { LIBRARIES, ROUTERS, SERVER_FUNCTIONS, type Library } from './libraries.ts'
 
 const isServerFile = (program: NodePath<t.Program>) =>
   program.node.directives.some(({ value }) => value.value === 'use server')
@@ -28,8 +28,15 @@ function jsonMethod(path: NodePath, callee: t.Node): 'parse' | 'stringify' | und
   return name === 'parse' || name === 'stringify' ? name : undefined
 }
 
+const importsFrom = (program: NodePath<t.Program>, source: RegExp) =>
+  program.node.body.some((node) => t.isImportDeclaration(node) && source.test(node.source.value))
+
+const isLoaderHook = (callee: t.Node) =>
+  t.isMemberExpression(callee) && !callee.computed && t.isIdentifier(callee.property, { name: 'useLoaderData' })
+
 export function rewriteBoundaries(program: NodePath<t.Program>, { call }: Builder, actionModules: ReadonlySet<string>) {
   const done = new WeakSet<t.Node>()
+  const routes = importsFrom(program, ROUTERS)
   program.traverse({
     NewExpression(path) {
       if (done.has(path.node)) return
@@ -54,6 +61,8 @@ export function rewriteBoundaries(program: NodePath<t.Program>, { call }: Builde
         args[0] = call(library.runtime, args[0])
       } else if (t.isIdentifier(callee) && actionModules.has(importSource(path, callee.name) ?? '')) {
         path.replaceWith(call('action', path.node))
+      } else if (routes && isLoaderHook(callee)) {
+        path.replaceWith(call('loaded', path.node))
       }
     },
   })
@@ -101,6 +110,56 @@ export function rewriteAsyncResults(program: NodePath<t.Program>, { call, isCall
         ])
         path.skip()
       },
+    },
+  })
+}
+
+function createsServerFunction(path: NodePath, node: t.Node): boolean {
+  if (t.isCallExpression(node)) {
+    if (t.isIdentifier(node.callee)) return SERVER_FUNCTIONS.test(importSource(path, node.callee.name) ?? '') && libraryName(path, node.callee) === 'createServerFn'
+    return createsServerFunction(path, node.callee)
+  }
+  return t.isMemberExpression(node) && createsServerFunction(path, node.object)
+}
+
+function libraryName(path: NodePath, callee: t.Identifier): string {
+  const binding = path.scope.getBinding(callee.name)?.path.node
+  if (!t.isImportSpecifier(binding)) return callee.name
+  return t.isIdentifier(binding.imported) ? binding.imported.name : binding.imported.value
+}
+
+function isExportedLoader(path: NodePath<t.Function>): boolean {
+  if (path.isFunctionDeclaration()) return path.node.id?.name === 'loader' && path.parentPath.isExportNamedDeclaration()
+  const declarator = path.parentPath
+  return (
+    declarator?.isVariableDeclarator() === true &&
+    t.isIdentifier(declarator.node.id, { name: 'loader' }) &&
+    declarator.parentPath?.parentPath?.isExportNamedDeclaration() === true
+  )
+}
+
+export function findLoaders(program: NodePath<t.Program>): WeakSet<t.Function> {
+  const loaders = new WeakSet<t.Function>()
+  program.traverse({
+    Function(path) {
+      if (isExportedLoader(path)) loaders.add(path.node)
+    },
+    CallExpression(path) {
+      const { callee, arguments: [handler] } = path.node
+      const isHandler = t.isMemberExpression(callee) && !callee.computed && t.isIdentifier(callee.property, { name: 'handler' })
+      if (isHandler && t.isFunction(handler) && createsServerFunction(path, callee.object)) loaders.add(handler)
+    },
+  })
+  return loaders
+}
+
+export function rewriteLoaders(program: NodePath<t.Program>, { call }: Builder, loaders: WeakSet<t.Function>) {
+  program.traverse({
+    Function(path) {
+      if (!loaders.has(path.node)) return
+      for (const { node: statement } of ownReturns(path)) {
+        if (statement.argument) statement.argument = call('served', statement.argument)
+      }
     },
   })
 }

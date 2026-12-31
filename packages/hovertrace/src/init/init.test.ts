@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
+import type { NextConfig } from 'next'
 import { withHovertrace } from '../next.ts'
 import { editConfig, editEntry, editLayout, editViteConfig } from './edit.ts'
 import { planSetup } from './project.ts'
@@ -113,6 +114,7 @@ test('puts the Vite plugin first and keeps the config style', () => {
   assert.match(editViteConfig('export default defineConfig(({ mode }) => ({ plugins: [] }))\n', 'vite.config.ts')!, /plugins: \[hovertrace\(\)\]/)
   assert.match(editViteConfig('const config = {\n  base: "/app/",\n}\nexport default config\n', 'vite.config.js')!, /\{\n {2}plugins: \[hovertrace\(\)\],\n {2}base/)
   assert.match(editViteConfig('module.exports = { plugins: [a()] }\n', 'vite.config.cjs')!, /^const \{ hovertrace \} = require\("hovertrace\/vite"\)\n.*\[hovertrace\(\), a\(\)\]/s)
+  assert.match(editViteConfig('export default defineConfig({\n  plugins: [\n    devtools(),\n    react(),\n  ],\n})\n', 'vite.config.ts')!, /plugins: \[\n {4}hovertrace\(\),\n {4}devtools\(\),\n/)
   assert.equal(editViteConfig('export default defineConfig({ plugins: getPlugins() })\n', 'vite.config.ts'), null)
   assert.equal(editViteConfig('export default defineConfig(async () => load())\n', 'vite.config.ts'), null)
 })
@@ -150,6 +152,29 @@ test('sets up a Vite framework root and creates a missing config', () => {
   assert.throws(() => planSetup(project({ 'package.json': '{"devDependencies":{"vite":"^6.0.0"}}' })), /Vite 7 or later/)
 })
 
+test('sets up React Router and TanStack Start apps in their root route', () => {
+  const routerConfig = `import { reactRouter } from "@react-router/dev/vite";\nimport { defineConfig } from "vite";\n\nexport default defineConfig({\n  plugins: [reactRouter()],\n});\n`
+  const router = planSetup(project({
+    'package.json': JSON.stringify({ dependencies: { 'react-router': '^7', 'drizzle-orm': '^0.45' }, devDependencies: { vite: '^8', '@react-router/dev': '^7' } }),
+    'tsconfig.json': '{}',
+    'vite.config.ts': routerConfig,
+    'app/root.tsx': layout.replace('RootLayout', 'Layout'),
+  }))
+  assert.deepEqual(router.changes.map(({ file }) => file), ['vite.config.ts', 'app/root.tsx'])
+  assert.match(router.changes[0]!.content, /plugins: \[hovertrace\(\), reactRouter\(\)\]/)
+  assert.match(router.changes[1]!.content, /<Inspector \/>\n {6}<\/body>/)
+  assert.deepEqual(router.notes, ['Loader data read with useLoaderData() or the loaderData prop shows the database columns behind it.'])
+
+  const start = planSetup(project({
+    'package.json': JSON.stringify({ dependencies: { '@tanstack/react-start': '^1' }, devDependencies: { vite: '^8' } }),
+    'tsconfig.json': '{}',
+    'vite.config.ts': 'import { tanstackStart } from "@tanstack/react-start/plugin/vite"\nconst config = defineConfig({ plugins: [tanstackStart()] })\nexport default config\n',
+    'src/routes/__root.tsx': layout.replace('export default function RootLayout', 'function RootDocument'),
+  }))
+  assert.deepEqual(start.changes.map(({ file }) => file), ['vite.config.ts', 'src/routes/__root.tsx'])
+  assert.match(start.notes.join('\n'), /Prisma and Drizzle were not found/)
+})
+
 test('adds the register flag to a server dev script, once', () => {
   const pkg = (dev: string) => `{\n  "scripts": {\n    "dev": ${JSON.stringify(dev)},\n    "start": "node dist/index.js"\n  },\n  "dependencies": { "express": "^5", "drizzle-orm": "^0.45" }\n}\n`
   const changed = (dev: string) => JSON.parse(planSetup(project({ 'package.json': pkg(dev), 'tsconfig.json': '{}' })).changes[0]!.content).scripts
@@ -171,4 +196,25 @@ test('accepts a config object or function', async () => {
   assert.ok(withHovertrace({ reactStrictMode: true }).turbopack?.rules?.['*.tsx'])
   const result = await withHovertrace(async () => ({ reactStrictMode: true }))()
   assert.ok(result.reactStrictMode && result.turbopack?.rules?.['*.ts'])
+})
+
+test('adds a webpack rule in development and keeps the app webpack function', () => {
+  const context = (dev: boolean) => ({ dev }) as Parameters<NonNullable<NextConfig['webpack']>>[1]
+  const seen: boolean[] = []
+  const { webpack } = withHovertrace({
+    webpack: (config: { module: { rules: unknown[] } }, { dev }) => {
+      seen.push(dev)
+      config.module.rules.push('app rule')
+      return config
+    },
+  })
+  const development = webpack!({ module: { rules: [] } }, context(true))
+  assert.equal(development.module.rules[0], 'app rule')
+  const rule = development.module.rules[1]
+  assert.equal(rule.enforce, 'pre')
+  assert.match(rule.use[0].loader, /loader\.(js|ts)$/)
+  assert.ok(rule.test.test('/app/page.tsx') && !rule.test.test('/app/page.js'))
+  assert.ok(rule.exclude.test('/app/node_modules/pkg/index.ts'))
+  assert.deepEqual(webpack!({ module: { rules: [] } }, context(false)).module.rules, ['app rule'])
+  assert.deepEqual(seen, [true, false])
 })

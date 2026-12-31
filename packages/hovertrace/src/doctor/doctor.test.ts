@@ -61,13 +61,12 @@ test('explains each problem in a broken Next.js setup', async () => {
     'next.config.mjs is not wrapped with withHovertrace.',
     'src/app/api/hovertrace/[id]/route.ts is missing, so the panel cannot load sources.',
     'src/app/layout.jsx has no <Inspector />.',
-    'Your dev script uses --webpack. Hovertrace works with Turbopack only.',
   ])
   assert.ok(result.checks.filter(({ mark }) => mark === 'problem').every(({ fix }) => fix))
   assert.ok(notes(result).some((note) => note.includes('src/middleware.ts')))
   const report = formatReport(result, root)
   assert.match(report, /\n {2}problem {2}src\/app\/layout\.jsx has no <Inspector \/>\.\n {11}Fix: Put <Inspector \/>/)
-  assert.match(report, /6 problems found\./)
+  assert.match(report, /5 problems found\./)
 })
 
 test('accepts an Inspector rendered from another file, with a note', async () => {

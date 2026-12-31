@@ -56,9 +56,8 @@ export function checkNext(root: string, { packages, scripts }: Package, checks: 
   }
 
   const dev = scripts.dev
-  if (dev?.includes('--webpack')) checks.problem('Your dev script uses --webpack. Hovertrace works with Turbopack only.', 'Remove --webpack from the dev script.')
-  else if (dev && /\bnext\s+dev\b/.test(dev)) checks.ok('The dev script uses Turbopack.')
-  else checks.note('No "next dev" dev script found. Start the app with next dev, which uses Turbopack.')
+  if (dev && /\bnext\s+dev\b/.test(dev)) checks.ok(`The dev script runs next dev with ${dev.includes('--webpack') ? 'webpack' : 'Turbopack'}.`)
+  else checks.note('No "next dev" dev script found. Start the app with next dev.')
 
   const middleware = app && findMiddleware(root, app)
   if (middleware) checks.note(`If ${middleware} requires sign-in, let /api/hovertrace/* through during development. Use --url to check.`)

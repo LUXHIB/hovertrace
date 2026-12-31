@@ -1,9 +1,26 @@
+import { fileURLToPath } from 'node:url'
 import type { NextConfig } from 'next'
 import { configuredEditor, type HovertraceOptions } from './editors.ts'
 
 export type { Editor, HovertraceOptions } from './editors.ts'
 
 type ConfigFunction = (...args: never[]) => NextConfig | Promise<NextConfig>
+type WebpackFunction = NonNullable<NextConfig['webpack']>
+type WebpackConfig = { module?: { rules?: unknown[] } }
+
+const LOADER = fileURLToPath(new URL('./loader.js', import.meta.url))
+
+function addWebpackRule(webpack: NextConfig['webpack']): WebpackFunction {
+  return (webpackConfig: WebpackConfig, context) => {
+    const result: WebpackConfig = webpack ? webpack(webpackConfig, context) : webpackConfig
+    if (!context.dev || !result?.module) return result
+    result.module.rules = [
+      ...(result.module.rules ?? []),
+      { test: /\.tsx?$/, exclude: /[\\/]node_modules[\\/]/, enforce: 'pre', use: [{ loader: LOADER }] },
+    ]
+    return result
+  }
+}
 
 function addRules(config: NextConfig, options: HovertraceOptions): NextConfig {
   const rule = {
@@ -18,6 +35,7 @@ function addRules(config: NextConfig, options: HovertraceOptions): NextConfig {
       ...config.turbopack,
       rules: { ...config.turbopack?.rules, '*.ts': rule, '*.tsx': rule },
     },
+    webpack: addWebpackRule(config.webpack),
   }
 }
 
