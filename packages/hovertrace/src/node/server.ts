@@ -3,6 +3,7 @@ import https from 'node:https'
 import { collect } from '../objects.ts'
 import { shared } from '../shared.ts'
 import { load, save, textId } from '../store.ts'
+import { VERSION } from '../version.ts'
 
 const ROUTE = /^\/api\/hovertrace\/([^/?#]+)/
 const MAX_TEXT = 2_000_000
@@ -45,6 +46,7 @@ function patchStringify() {
 function answer(request: http.IncomingMessage, response: http.ServerResponse): boolean {
   const id = ROUTE.exec(request.url ?? '')?.[1]
   if (!id || (request.method !== 'GET' && request.method !== 'OPTIONS')) return false
+  response.setHeader('x-hovertrace-version', VERSION)
   const origin = request.headers.origin
   if (origin && isLoopback(origin)) {
     response.setHeader('access-control-allow-origin', origin)

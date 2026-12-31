@@ -1,6 +1,7 @@
 import type { Plugin, ResolvedConfig } from 'vite'
 import { load } from './store.ts'
 import { instrument } from './transform.ts'
+import { VERSION } from './version.ts'
 
 const ROUTE = /^\/api\/hovertrace\/([^/?#]+)/
 
@@ -46,6 +47,7 @@ export function hovertrace(): Plugin {
         const send = (entry: unknown) => {
           response.statusCode = entry ? 200 : 404
           response.setHeader('content-type', 'application/json')
+          response.setHeader('x-hovertrace-version', VERSION)
           response.end(JSON.stringify(entry ?? { error: 'Trace not found' }))
         }
         const local = load(id)

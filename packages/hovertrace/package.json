@@ -62,10 +62,10 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "node --experimental-strip-types --no-warnings scripts/version.ts && tsc",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"dist/**/*.test.js\"",
-    "prepack": "tsc"
+    "prepack": "node --experimental-strip-types --no-warnings scripts/version.ts && tsc"
   },
   "dependencies": {
     "@babel/core": "^7.29.0",
