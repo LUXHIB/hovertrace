@@ -9,8 +9,9 @@ export function createGuards({ call, location, thunk }: Builder) {
 
   function nameOf(path: NodePath<t.IfStatement>): t.Identifier | null {
     if (names.has(path.node)) return names.get(path.node)!
-    const name = canWrap(path.node.test) ? path.scope.generateUidIdentifier('test') : null
-    if (name) path.scope.getFunctionParent()?.push({ id: name, kind: 'let' })
+    const scope = path.scope.getFunctionParent()
+    const name = scope && canWrap(path.node.test) ? path.scope.generateUidIdentifier('test') : null
+    if (name) scope!.push({ id: name, kind: 'let' })
     names.set(path.node, name)
     return name
   }
