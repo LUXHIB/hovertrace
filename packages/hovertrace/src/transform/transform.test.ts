@@ -181,3 +181,17 @@ test('traces a library only when it comes from the right package', async () => {
   assert.equal(await wrapped(`import { create } from 'other'\nexport const useStore = create((set) => ({}))`), undefined)
   assert.equal(await wrapped(`import { PrismaClient } from './generated/client'\nexport const prisma = new PrismaClient()`), 'prisma')
 })
+
+test('hands data libraries what they need, from the package the app imports', async () => {
+  const code = (source: string) => instrument(source, '/app/clients.ts', '/app')
+  const query = await code(`import { QueryClient } from '@tanstack/react-query'\nexport const client = new QueryClient()`)
+  assert.match(query, /import \{ replaceEqualDeep as (\w+) \} from ["']@tanstack\/react-query["']/)
+  assert.match(query, /_inspect\.queryClient\(new QueryClient\(\), _replaceEqualDeep\)/)
+  assert.match(await code(`import { InMemoryCache } from '@apollo/client'\nexport const cache = new InMemoryCache()`), /_inspect\.apolloCache\(new InMemoryCache\(\)\)/)
+  assert.match(await code(`import { createSchema } from 'graphql-yoga'\nexport const schema = createSchema({ typeDefs, resolvers })`), /_inspect\.graphqlSchema\(createSchema\(/)
+  const transformer = await code(`import json from 'superjson'\nexport const t = initTRPC.create({ transformer: json })\njson.registerCustom(a, 'b')`)
+  assert.match(transformer, /transformer: _inspect\.superjson\(json\)/)
+  assert.match(transformer, /^json\.registerCustom/m)
+  assert.doesNotMatch(await code(`import { QueryClient } from './query'\nexport const client = new QueryClient()`), /_inspect\.queryClient/)
+  assert.doesNotMatch(await code(`import superjson from './superjson'\nexport const t = { transformer: superjson }`), /_inspect\.superjson/)
+})

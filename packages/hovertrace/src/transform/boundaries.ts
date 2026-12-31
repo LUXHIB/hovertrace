@@ -15,10 +15,10 @@ function libraryOf(path: NodePath, callee: t.Node): Library | undefined {
   if (!t.isIdentifier(callee)) return undefined
   const binding = path.scope.getBinding(callee.name)?.path.node
   const imported = t.isImportSpecifier(binding)
-    ? t.isIdentifier(binding.imported) ? binding.imported.name : binding.imported.value
-    : callee.name
+    ? [t.isIdentifier(binding.imported) ? binding.imported.name : binding.imported.value]
+    : t.isImportDefaultSpecifier(binding) ? ['default', callee.name] : [callee.name]
   const source = importSource(path, callee.name)
-  return LIBRARIES.find(({ name, from }) => name === imported && (!from || (source !== undefined && from.test(source))))
+  return LIBRARIES.find(({ name, from }) => imported.includes(name) && (!from || (source !== undefined && from.test(source))))
 }
 
 function jsonMethod(path: NodePath, callee: t.Node): 'parse' | 'stringify' | undefined {
@@ -34,6 +34,16 @@ const importsFrom = (program: NodePath<t.Program>, source: RegExp) =>
 const isLoaderHook = (callee: t.Node) =>
   t.isMemberExpression(callee) && !callee.computed && t.isIdentifier(callee.property, { name: 'useLoaderData' })
 
+function companions(program: NodePath<t.Program>, path: NodePath, callee: t.Node, library: Library): t.Expression[] {
+  const source = t.isIdentifier(callee) ? importSource(path, callee.name) : undefined
+  if (!library.with || source === undefined) return []
+  return library.with.map((name) => {
+    const local = program.scope.generateUidIdentifier(name)
+    program.unshiftContainer('body', t.importDeclaration([t.importSpecifier(local, t.identifier(name))], t.stringLiteral(source)))
+    return t.cloneNode(local)
+  })
+}
+
 export function rewriteBoundaries(program: NodePath<t.Program>, { call }: Builder, actionModules: ReadonlySet<string>) {
   const done = new WeakSet<t.Node>()
   const routes = importsFrom(program, ROUTERS)
@@ -42,7 +52,16 @@ export function rewriteBoundaries(program: NodePath<t.Program>, { call }: Builde
       if (done.has(path.node)) return
       done.add(path.node)
       const library = libraryOf(path, path.node.callee)
-      if (library?.traces === 'instance') path.replaceWith(call(library.runtime, path.node))
+      if (library?.traces === 'instance') {
+        path.replaceWith(call(library.runtime, path.node, ...companions(program, path, path.node.callee, library)))
+      }
+    },
+    ObjectProperty(path) {
+      const { value, computed } = path.node
+      if (computed || !t.isIdentifier(value) || done.has(value) || !path.parentPath.isObjectExpression()) return
+      done.add(value)
+      const library = libraryOf(path, value)
+      if (library?.traces === 'value') path.node.value = call(library.runtime, value)
     },
     CallExpression(path) {
       const { callee, arguments: args } = path.node

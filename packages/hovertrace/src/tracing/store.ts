@@ -11,7 +11,7 @@ const liveEntries = /* @__PURE__ */ shared('liveEntries', () => new Map<string, 
 
 const isLive = (entry: Entry) => (Array.isArray(entry) ? entry : Object.values(entry).flat()).some(({ kind }) => kind === 'message')
 
-function hash(text: string): string {
+export function hash(text: string): string {
   let first = 5381
   let second = 52711
   for (let index = 0; index < text.length; index++) {

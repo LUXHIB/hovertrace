@@ -121,6 +121,16 @@ function capture<T>(evaluate: () => T, location: CodeLocation | undefined): Box<
   }
 }
 
+export function untracked<T>(evaluate: () => T): T {
+  const parent = active.frame
+  active.frame = null
+  try {
+    return evaluate()
+  } finally {
+    active.frame = parent
+  }
+}
+
 export function box<T>(evaluate: () => T, location: CodeLocation | undefined): Box<T> {
   const result = capture(evaluate, location)
   if (Array.isArray(result.value) && result.reads.length > 0) {

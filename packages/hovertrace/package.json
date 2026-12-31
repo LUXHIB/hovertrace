@@ -64,7 +64,7 @@
   "scripts": {
     "build": "node --experimental-strip-types --no-warnings scripts/version.ts && tsc",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"dist/**/*.test.js\"",
+    "test": "node --conditions=development --test \"dist/**/*.test.js\"",
     "prepack": "node --experimental-strip-types --no-warnings scripts/version.ts && tsc"
   },
   "dependencies": {
@@ -78,13 +78,18 @@
     "vite": ">=7"
   },
   "devDependencies": {
+    "@apollo/client": "^4.3.12",
+    "@tanstack/query-core": "^5.109.0",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "drizzle-orm": "^0.45.4",
+    "graphql": "^16.16.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "rxjs": "^7.8.2",
+    "superjson": "^2.2.7",
     "tsx": "^4.23.18",
     "typescript": "^5.9.3",
     "vite": "^8.4.6"

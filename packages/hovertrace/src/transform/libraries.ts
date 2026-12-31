@@ -3,10 +3,15 @@ export interface Library {
   name: string
   /** Packages it may be imported from. Leave out when apps generate the package themselves. */
   from?: RegExp
-  /** What to hand to the runtime function: `new Name()`, the result of `name()`, or its first argument. */
-  traces: 'instance' | 'result' | 'argument'
+  /**
+   * What to hand to the runtime function: `new Name()`, the result of `name()`, its first argument, or the import itself
+   * where it is given as an object property value, such as `transformer: superjson`. Use `default` as the name of a default export.
+   */
+  traces: 'instance' | 'result' | 'argument' | 'value'
   /** Function in `runtime.ts` that adds the tracing. */
   runtime: string
+  /** Other exports of the same package to pass to the runtime function after the traced value. */
+  with?: string[]
 }
 
 export const ROUTERS = /^(react-router(-dom)?|@remix-run\/react|@tanstack\/react-(router|start))$/
@@ -18,4 +23,11 @@ export const LIBRARIES: Library[] = [
   { name: 'create', from: /^zustand$/, traces: 'argument', runtime: 'store' },
   { name: 'useLoaderData', from: ROUTERS, traces: 'result', runtime: 'loaded' },
   { name: 'useRouteLoaderData', from: ROUTERS, traces: 'result', runtime: 'loaded' },
+  { name: 'QueryClient', from: /^@tanstack\/([a-z]+-)?query(-core)?$/, traces: 'instance', runtime: 'queryClient', with: ['replaceEqualDeep'] },
+  { name: 'InMemoryCache', from: /^@apollo\/client(\/cache)?$/, traces: 'instance', runtime: 'apolloCache' },
+  { name: 'createSchema', from: /^graphql-yoga$/, traces: 'result', runtime: 'graphqlSchema' },
+  { name: 'makeExecutableSchema', from: /^@graphql-tools\/schema$/, traces: 'result', runtime: 'graphqlSchema' },
+  { name: 'default', from: /^superjson$/, traces: 'value', runtime: 'superjson' },
+  { name: 'SuperJSON', from: /^superjson$/, traces: 'value', runtime: 'superjson' },
+  { name: 'GraphQLSchema', from: /^graphql$/, traces: 'instance', runtime: 'graphqlSchema' },
 ]

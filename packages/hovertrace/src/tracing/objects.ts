@@ -3,12 +3,16 @@ import {
   type CodeLocation, type Read, type Trace,
 } from './reads.ts'
 import { shared } from './shared.ts'
+import { remember } from './content.ts'
+import { linkExecution } from './graphql.ts'
 import { save, textId } from './store.ts'
 
 export const TRACE_HEADER = 'x-hovertrace'
 export const TRACE_PROP = 'data-origin-props'
 
 const MAX_LABEL = 40
+const MAX_TEXT = 2_000_000
+const MAX_HANDOFFS = 20
 
 const untraced = shared('untraced', () => new WeakMap<Trace, CodeLocation>())
 const received = shared('received', () => new WeakMap<object, unknown>())
@@ -37,6 +41,7 @@ export function object<T extends object>(origins: Trace, value: T): T {
 }
 
 export function collect(root: unknown, rootLookup = getLookup(root)): Trace {
+  linkExecution(root)
   const trace: Trace = {}
   const seen = new Set<object>()
 
@@ -85,7 +90,9 @@ export function mark<T>(root: T, read: (path: string, value: unknown, labels: st
 }
 
 export function receive<T>(root: T, traceId: string, source: string, origin?: string): T {
-  return mark(root, (path) => [{ kind: 'response', traceId, origin, source, path, code: [] }])
+  const result = mark(root, (path) => [{ kind: 'response', traceId, origin, source, path, code: [] }])
+  if (typeof window !== 'undefined') remember(result, source)
+  return result
 }
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -109,17 +116,49 @@ function patchResponses() {
       return response
     }
   } else {
-    const json = Response.prototype.json
-    Response.prototype.json = async function (this: Response) {
-      const url = new URL(this.url || location.href)
-      const source = url.pathname + url.search
-      const traceId = this.headers.get(TRACE_HEADER)
-      if (traceId) return receive(await json.call(this), traceId, source)
+    const { json, text } = Response.prototype
+    const describe = (response: Response) => {
+      const url = new URL(response.url || location.href)
       const sameOrigin = url.origin === location.origin
-      if ((!sameOrigin && !LOOPBACK.has(url.hostname)) || OWN_PATHS.test(url.pathname)) return json.call(this)
-      const text = await this.text()
-      const body: unknown = JSON.parse(text)
-      return sameOrigin ? receive(body, textId(text), source) : receive(body, textId(text), url.origin + source, url.origin)
+      const traced = (sameOrigin || LOOPBACK.has(url.hostname)) && !OWN_PATHS.test(url.pathname)
+      return { url, sameOrigin, traced, source: url.pathname + url.search }
+    }
+    const fromText = (response: Response, body: string): unknown => {
+      const { url, sameOrigin, source } = describe(response)
+      const parsed: unknown = JSON.parse(body)
+      const id = response.headers.get(TRACE_HEADER) ?? textId(body.trim())
+      return sameOrigin ? receive(parsed, id, source) : receive(parsed, id, url.origin + source, url.origin)
+    }
+    Response.prototype.json = async function (this: Response) {
+      const traceId = this.headers.get(TRACE_HEADER)
+      if (traceId) return receive(await json.call(this), traceId, describe(this).source)
+      if (!describe(this).traced) return json.call(this)
+      return fromText(this, await text.call(this))
+    }
+    const handoffs = new Map<string, unknown>()
+    Response.prototype.text = async function (this: Response) {
+      const body = await text.call(this)
+      const { traced } = describe(this)
+      const type = this.headers.get('content-type') ?? ''
+      if ((traced || this.headers.has(TRACE_HEADER)) && /json/.test(type) && body.length <= MAX_TEXT) {
+        try {
+          handoffs.delete(body)
+          handoffs.set(body, fromText(this, body))
+          if (handoffs.size > MAX_HANDOFFS) handoffs.delete(handoffs.keys().next().value!)
+        } catch {
+          // A body that is not JSON has nothing to follow.
+        }
+      }
+      return body
+    }
+    const parse = JSON.parse
+    JSON.parse = function (text: string, reviver?: Parameters<typeof JSON.parse>[1]) {
+      if (reviver === undefined && typeof text === 'string' && handoffs.has(text)) {
+        const value = handoffs.get(text)
+        handoffs.delete(text)
+        return value
+      }
+      return parse.call(JSON, text, reviver)
     }
   }
   return true
