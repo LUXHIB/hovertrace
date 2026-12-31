@@ -112,6 +112,18 @@ test('a total adds up every live price it read', async () => {
   await page.close()
 })
 
+test('a live message shows the database columns its server read', async () => {
+  const { page, errors } = await open()
+  await hover(page, '#live-order-status')
+  assert.deepEqual(await section(page, 'Database').locator('code').allTextContents(), ['orders.status'])
+  assert.match((await section(page, 'Live message').textContent())!, /data\.status = paid/)
+  assert.match((await section(page, 'Code').textContent())!, /api\/express\.ts:\d+/)
+  await hover(page, '#live-order-items')
+  assert.deepEqual(await section(page, 'Database').locator('code').allTextContents(), ['order_items: number of rows returned'])
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
 test('the panel says when a value has no source', async () => {
   const { page } = await open()
   await hover(page, '#no-source')

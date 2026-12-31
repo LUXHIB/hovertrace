@@ -14,6 +14,7 @@ export default defineConfig({
       '/api/basket': data,
       '/trpc': data,
       '/graphql': data,
+      '/api/live-order': { target: api(process.env.EXPRESS_PORT, 4492), ws: true },
     },
   },
 })

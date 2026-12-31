@@ -187,6 +187,50 @@ test('adds the register flag to a server dev script, once', () => {
   assert.match(planSetup(project({ 'package.json': pkg('nodemon src/index.ts') })).manual[0]!, /--import hovertrace\/register/)
 })
 
+test('adds the register flag to the API in a folder shared with Vite', () => {
+  const pkg = (scripts: Record<string, string>, dependencies: Record<string, string> = { express: '^5' }) =>
+    JSON.stringify({ scripts, dependencies, devDependencies: { vite: '^8.0.0' } }, null, 2)
+  const files = (scripts: Record<string, string>) => ({ 'package.json': pkg(scripts), 'tsconfig.json': '{}', 'vite.config.ts': viteConfig, 'app/root.tsx': layout })
+  const plan = (scripts: Record<string, string>) => planSetup(project(files(scripts)))
+  const scripts = (scripts: Record<string, string>) => {
+    const change = plan(scripts).changes.find(({ file }) => file === 'package.json')
+    return change && (JSON.parse(change.content) as { scripts: Record<string, string> }).scripts
+  }
+
+  const quoted = { dev: 'concurrently "vite" "tsx watch server/index.ts"', build: 'vite build', start: 'node dist/server.js' }
+  const full = plan(quoted)
+  assert.deepEqual(full.changes.map(({ file }) => file), ['vite.config.ts', 'app/root.tsx', 'package.json'])
+  assert.deepEqual(full.manual, [])
+  assert.match(full.changes[2]!.content, /"dev": "concurrently \\"vite\\" \\"tsx watch --import hovertrace\/register server\/index\.ts\\"",\n/)
+  assert.deepEqual(scripts(quoted), { ...quoted, dev: 'concurrently "vite" "tsx watch --import hovertrace/register server/index.ts"' })
+  assert.ok(!full.notes.join().includes('init in its folder'))
+
+  assert.equal(scripts({ dev: 'vite & tsx watch api/index.ts' })!.dev, 'vite & tsx watch --import hovertrace/register api/index.ts')
+  assert.deepEqual(scripts({ dev: 'concurrently "pnpm:dev:*"', 'dev:web': 'vite', 'dev:api': 'tsx watch server/index.ts', 'test:api': 'node --test' }), {
+    dev: 'concurrently "pnpm:dev:*"',
+    'dev:web': 'vite',
+    'dev:api': 'tsx watch --import hovertrace/register server/index.ts',
+    'test:api': 'node --test',
+  })
+  assert.equal(scripts({ dev: 'run-p web backend', web: 'vite', backend: "node --watch server.ts" })!.backend, 'node --import hovertrace/register --watch server.ts')
+  assert.equal(scripts({ dev: 'vite', api: 'node --watch server.ts' })!.api, 'node --import hovertrace/register --watch server.ts')
+
+  const registered = plan({ dev: 'vite', 'dev:api': 'tsx watch --import hovertrace/register server.ts' })
+  assert.ok(registered.alreadyDone.includes('package.json'))
+  assert.ok(!registered.changes.some(({ file }) => file === 'package.json'))
+
+  const production = plan({ dev: 'vite', start: 'node server.js', 'serve:api': 'NODE_ENV=production tsx server.ts' })
+  assert.ok(!production.changes.some(({ file }) => file === 'package.json'))
+  assert.match(production.manual.join(), /^API dev script: add --import hovertrace\/register/)
+
+  const twice = plan({ dev: 'vite', api: 'tsx server.ts', 'dev:api': 'tsx server.ts' })
+  assert.equal(twice.manual.length, 2)
+
+  const pure = planSetup(project({ ...files({ dev: 'vite & node tools/watch.js' }), 'package.json': JSON.stringify({ scripts: { dev: 'vite & node tools/watch.js' }, devDependencies: { vite: '^8.0.0' } }) }))
+  assert.deepEqual(pure.changes.map(({ file }) => file), ['vite.config.ts', 'app/root.tsx'])
+  assert.match(pure.notes.join(), /init in its folder too/)
+})
+
 test('prefers Next.js when an app also has Vite', () => {
   const plan = planSetup(project({ 'package.json': JSON.stringify({ dependencies: { next: '16.0.0' }, devDependencies: { vite: '8.0.0' } }), 'app/layout.tsx': layout }))
   assert.ok(plan.changes.some(({ file }) => file.startsWith('next.config')))

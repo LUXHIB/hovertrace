@@ -1,6 +1,7 @@
 import { ApiOrder } from './ApiOrder.tsx'
 import { DataLibraries } from './libraries/DataLibraries.tsx'
 import { LiveBasket } from './LiveBasket.tsx'
+import { LiveOrder } from './LiveOrder.tsx'
 
 const ITEMS = [
   { id: 1, productName: 'Desk lamp', quantity: 2 },
@@ -15,6 +16,7 @@ export function App() {
       <LiveBasket items={ITEMS} />
       <ApiOrder />
       <DataLibraries />
+      <LiveOrder />
       <p>
         Free shipping over <span id="no-source">{FREE_SHIPPING_CENTS / 100}</span> dollars
       </p>

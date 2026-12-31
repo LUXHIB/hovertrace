@@ -85,9 +85,33 @@ export function findViteEntry(root: string): string | undefined {
 }
 
 export const SERVERS = ['express', 'hono', '@hono/node-server', 'fastify', 'koa', 'h3', '@nestjs/core']
-export const RUNNER = /(?<=^|[\s;&|(])(?:tsx(?:\s+watch)?|node)(?=\s)/
+export const RUNNER = /(?<=^|[\s;&|("'])(?:tsx(?:\s+watch)?|node)(?=\s)/
 export const REGISTER = '--import hovertrace/register'
 export const PRODUCTION = /\bNODE_ENV=production\b/
+export const PRODUCTION_SCRIPT = /^(start|serve|prod|production|preview)(:|$)/
+
+export const hasServer = (packages: Record<string, string>) => SERVERS.some((name) => packages[name])
+export const addRegister = (script: string) => script.replace(RUNNER, (runner) => `${runner} ${REGISTER}`)
+
+const API_NAME = /^dev(:|$)|api|server/i
+const OTHER_NAME = /^(build|test|lint|typecheck|check|format|deploy|db|migrate|seed|generate)(:|$)/
+
+function referenced(dev: string, name: string) {
+  return dev.split(/[\s"']+/).some((word) => {
+    const target = word.replace(/^(p?npm|yarn|bun):/, '')
+    return target === name || (target.endsWith('*') && name.startsWith(target.slice(0, -1)))
+  })
+}
+
+export function apiScripts(scripts: Record<string, string>): string[] {
+  const dev = scripts.dev ?? ''
+  return Object.keys(scripts).filter((name) => {
+    const script = scripts[name]!
+    if (OTHER_NAME.test(name) || PRODUCTION_SCRIPT.test(name) || PRODUCTION.test(script)) return false
+    if (!API_NAME.test(name) && !referenced(dev, name)) return false
+    return RUNNER.test(script) || script.includes(REGISTER)
+  })
+}
 
 export const DATABASES: [pkg: string, label: string][] = [
   ['@prisma/client', 'Prisma'],
@@ -103,7 +127,7 @@ export const hasDatabase = (packages: Record<string, string>) => databasesIn(pac
 export function detectKind({ packages, scripts }: Package): Kind | undefined {
   if (packages.next) return 'next'
   if (packages.vite) return 'vite'
-  if (SERVERS.some((name) => packages[name]) || (scripts.dev && RUNNER.test(scripts.dev))) return 'server'
+  if (hasServer(packages) || (scripts.dev && RUNNER.test(scripts.dev))) return 'server'
   return undefined
 }
 

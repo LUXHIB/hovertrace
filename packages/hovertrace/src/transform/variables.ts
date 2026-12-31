@@ -1,5 +1,7 @@
 import { types as t, type NodePath } from '@babel/core'
 import { canWrap, type Builder } from './builder.ts'
+import type { Guards } from './guards.ts'
+import { isCustomHook } from './hooks.ts'
 
 type Origin = { name: t.Identifier; reads: t.Expression }
 type Plan = { before: t.VariableDeclaration[]; declarator: t.VariableDeclarator; origins: Origin[] }
@@ -91,6 +93,18 @@ function createPlan(path: NodePath<t.VariableDeclaration>, node: t.VariableDecla
     return { before: [], declarator: node, origins: [{ name: value, reads }] }
   }
 
+  if (isCustomHook(init) && !isSelector(init) && (t.isIdentifier(id) || t.isArrayPattern(id))) {
+    const result = path.scope.generateUidIdentifier('hook')
+    const start = declare('const', result, call('hookCall'))
+    if (t.isIdentifier(id)) {
+      return { before: [start], declarator: node, origins: [{ name: id, reads: call('hooked', t.cloneNode(result), t.identifier(id.name)) }] }
+    }
+    const origins = id.elements.flatMap((name, index) =>
+      t.isIdentifier(name) ? [{ name, reads: call('hooked', t.cloneNode(result), t.cloneNode(temporary), t.numericLiteral(index)) }] : [],
+    )
+    return { before: [start, declare('const', temporary, init)], declarator: t.variableDeclarator(id, t.cloneNode(temporary)), origins }
+  }
+
   if (!t.isIdentifier(id)) return null
   if (isSelector(init)) {
     const select = init.arguments[0]
@@ -131,15 +145,24 @@ function rewriteReferences(path: NodePath, name: string, origin: t.Identifier, {
   }
 }
 
-function rewriteAssignments(path: NodePath, name: string, origin: t.Identifier, { call, location, thunk }: Builder) {
+function rewriteAssignments(path: NodePath, name: string, origin: t.Identifier, { call, location, thunk }: Builder, guards: Guards) {
   for (const violation of path.scope.getBinding(name)?.constantViolations ?? []) {
+    if (violation.isUpdateExpression() && t.isIdentifier(violation.node.argument, { name })) {
+      const guard = guards.reads(violation)
+      if (!guard) continue
+      const merged = t.assignmentExpression('=', t.cloneNode(origin), call('merge', t.cloneNode(origin), guard))
+      violation.replaceWith(t.sequenceExpression([merged, violation.node]))
+      continue
+    }
     if (!violation.isAssignmentExpression() || !t.isIdentifier(violation.node.left, { name })) continue
     const { operator, right } = violation.node
     if (!ASSIGNMENTS.has(operator) || !canWrap(right)) continue
     const temporary = violation.scope.generateUidIdentifier('assigned')
     violation.scope.push({ id: temporary, kind: 'let' })
     const member = (key: string) => t.memberExpression(t.cloneNode(temporary), t.identifier(key))
-    const previous = operator === '=' ? [] : [t.cloneNode(origin)]
+    const previous: t.Expression[] = operator === '=' ? [] : [t.cloneNode(origin)]
+    const guard = guards.reads(violation)
+    if (guard) previous.push(guard)
     violation.replaceWith(
       t.sequenceExpression([
         t.assignmentExpression('=', t.cloneNode(temporary), call('box', thunk(right), location(right))),
@@ -150,16 +173,18 @@ function rewriteAssignments(path: NodePath, name: string, origin: t.Identifier, 
   }
 }
 
-function rewriteSetter(path: NodePath, setter: string, { call, location, thunk }: Builder) {
+function rewriteSetter(path: NodePath, setter: string, { call, location, thunk }: Builder, guards: Guards) {
   for (const reference of path.scope.getBinding(setter)?.referencePaths ?? []) {
     const { parent } = reference
     if (!t.isCallExpression(parent) || parent.callee !== reference.node || parent.arguments.length !== 1) continue
     const [value] = parent.arguments
-    if (canWrap(value)) parent.arguments[0] = call('state', t.identifier(setter), thunk(value), location(value))
+    if (!canWrap(value)) continue
+    const guard = guards.reads(reference)
+    parent.arguments[0] = call('state', t.identifier(setter), thunk(value), location(value), ...(guard ? [guard] : []))
   }
 }
 
-export function rewriteVariables(program: NodePath<t.Program>, builder: Builder) {
+export function rewriteVariables(program: NodePath<t.Program>, builder: Builder, guards: Guards) {
   const declarations: NodePath<t.VariableDeclaration>[] = []
   program.traverse({
     VariableDeclaration(path) {
@@ -177,15 +202,16 @@ export function rewriteVariables(program: NodePath<t.Program>, builder: Builder)
         : t.isArrayPattern(id)
           ? id.elements.filter((item): item is t.Identifier => t.isIdentifier(item))
           : t.isIdentifier(id) ? [id] : []
-      const tracked = init && (t.isObjectPattern(id) || t.isAwaitExpression(init) || (t.isIdentifier(id) && (isMemo(init) || isSelector(init) || canWrap(init))))
+      const hook = init && isCustomHook(init) && (t.isIdentifier(id) || t.isArrayPattern(id))
+      const tracked = init && (hook || t.isObjectPattern(id) || t.isAwaitExpression(init) || (t.isIdentifier(id) && (isMemo(init) || isSelector(init) || canWrap(init))))
       const state = stateNames(declarator)
-      if (state) rewriteSetter(path, state[1].name, builder)
+      if (state) assignments.push(() => rewriteSetter(path, state[1].name, builder, guards))
       const literal = t.isIdentifier(id) && path.node.kind === 'let' && (!init || t.isLiteral(init))
       if (!tracked && !literal && !state) continue
       const own = new Map((state ? [state[0]] : names).map(({ name }) => [name, path.scope.generateUidIdentifier(`${name}Origin`)]))
       origins.set(declarator, own)
       for (const [name, origin] of own) rewriteReferences(path, name, origin, builder)
-      assignments.push(...[...own].map(([name, origin]) => () => rewriteAssignments(path, name, origin, builder)))
+      assignments.push(...[...own].map(([name, origin]) => () => rewriteAssignments(path, name, origin, builder, guards)))
     }
   }
   for (const rewrite of assignments) rewrite()

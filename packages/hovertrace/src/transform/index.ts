@@ -4,6 +4,9 @@ import { createBuilder } from './builder.ts'
 import { findLoaders, rewriteAsyncResults, rewriteBoundaries, rewriteLoaders } from './boundaries.ts'
 import { rewriteExpressions } from './expressions.ts'
 import { normalizeFunctions } from './functions.ts'
+import { createGuards } from './guards.ts'
+import { rewriteHookResults } from './hooks.ts'
+import { rewriteMembers } from './members.ts'
 import { rewriteVariables } from './variables.ts'
 
 export function instrument(
@@ -29,10 +32,15 @@ export function instrument(
             normalizeFunctions(program, builder)
             program.scope.crawl()
             rewriteBoundaries(program, builder, actionModules)
-            rewriteVariables(program, builder)
+            const guards = createGuards(builder)
+            rewriteVariables(program, builder, guards)
+            program.scope.crawl()
+            rewriteMembers(program, builder, guards)
+            guards.finish()
             program.scope.crawl()
             rewriteExpressions(program, builder)
             rewriteAsyncResults(program, builder)
+            rewriteHookResults(program, builder)
             rewriteLoaders(program, builder, loaders)
             builder.finish()
           },
