@@ -5,7 +5,7 @@ interface Insertion {
   text: string
 }
 
-function parse(source: string, file: string): t.File {
+export function parse(source: string, file: string): t.File {
   const plugins: ('jsx' | 'typescript')[] = /\.[cm]?ts$/.test(file) ? ['typescript'] : file.endsWith('.tsx') ? ['typescript', 'jsx'] : ['jsx']
   const ast = parseSync(source, { filename: file, babelrc: false, configFile: false, sourceType: 'unambiguous', parserOpts: { plugins } })
   if (!ast) throw new Error(`Could not read ${file}`)
@@ -115,8 +115,7 @@ function configObjects(ast: t.File, node: t.Node | null | undefined): t.ObjectEx
   return []
 }
 
-export function editViteConfig(source: string, file: string): string | null {
-  const ast = parse(source, file)
+export function viteConfigObject(ast: t.File): { config: t.ObjectExpression | null; commonJs: boolean } {
   let target: t.Node | undefined
   let commonJs = false
   for (const node of ast.program.body) {
@@ -129,12 +128,21 @@ export function editViteConfig(source: string, file: string): string | null {
     }
   }
   const objects = configObjects(ast, target)
-  if (objects.length !== 1) return null
-  const [config] = objects as [t.ObjectExpression]
-  const plugins = config.properties.find(
+  return { config: objects.length === 1 ? objects[0]! : null, commonJs }
+}
+
+export function findProperty(object: t.ObjectExpression, name: string): t.ObjectProperty | undefined {
+  return object.properties.find(
     (property): property is t.ObjectProperty =>
-      t.isObjectProperty(property) && !property.computed && (t.isIdentifier(property.key, { name: 'plugins' }) || t.isStringLiteral(property.key, { value: 'plugins' })),
+      t.isObjectProperty(property) && !property.computed && (t.isIdentifier(property.key, { name }) || t.isStringLiteral(property.key, { value: name })),
   )
+}
+
+export function editViteConfig(source: string, file: string): string | null {
+  const ast = parse(source, file)
+  const { config, commonJs } = viteConfigObject(ast)
+  if (!config) return null
+  const plugins = findProperty(config, 'plugins')
   let insertion: Insertion
   if (plugins) {
     if (!t.isArrayExpression(plugins.value)) return null
