@@ -4,13 +4,17 @@ export type Builder = ReturnType<typeof createBuilder>
 
 export function createBuilder(program: NodePath<t.Program>, source: string, file: string, label: string) {
   const runtime = program.scope.generateUidIdentifier('inspect')
+  const react = program.scope.generateUidIdentifier('inspectReact')
+  let usesReact = false
   const locations = program.scope.generateUidIdentifier('locations')
   const sourceLines = source.split('\n')
   const lines = new Map<number, number>()
   const generated = new WeakSet<t.Node>()
 
   function call(name: string, ...args: t.Expression[]): t.CallExpression {
-    const callee = t.memberExpression(t.cloneNode(runtime), t.identifier(name))
+    const fromReact = name === 'element'
+    usesReact ||= fromReact
+    const callee = t.memberExpression(t.cloneNode(fromReact ? react : runtime), t.identifier(name))
     generated.add(callee)
     return t.callExpression(callee, args)
   }
@@ -29,12 +33,13 @@ export function createBuilder(program: NodePath<t.Program>, source: string, file
   }
 
   function finish() {
-    if (!lines.size && !program.toString().includes(`${runtime.name}.`)) return
+    if (!lines.size && !usesReact && !program.toString().includes(`${runtime.name}.`)) return
     const table = [...lines.keys()].map((line) =>
       t.arrayExpression([t.numericLiteral(line), t.stringLiteral((sourceLines[line - 1] ?? '').trim())]),
     )
     program.unshiftContainer('body', [
       t.importDeclaration([t.importNamespaceSpecifier(runtime)], t.stringLiteral('hovertrace/runtime')),
+      ...(usesReact ? [t.importDeclaration([t.importNamespaceSpecifier(react)], t.stringLiteral('hovertrace/element'))] : []),
       t.variableDeclaration('const', [
         t.variableDeclarator(
           locations,

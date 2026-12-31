@@ -8,9 +8,9 @@ Hover over any value in a Next.js or Vite app to see where it came from: the liv
 npx hovertrace init
 ```
 
-Run it inside your app's folder, restart the development server and hover over a value. Add `--dry-run` to see the changes first.
+Run it inside your app's folder, and in your API server's folder if you have one. Restart the development servers and hover over a value. Add `--dry-run` to see the changes first.
 
-Early and experimental. Needs React 19, TypeScript, and either Next.js 16 or later with the App Router and Turbopack, or Vite 7 or later. Database columns appear for Prisma and Drizzle.
+Early and experimental. Needs React 19, TypeScript, and either Next.js 16 or later with the App Router and Turbopack, or Vite 7 or later. Database columns appear for Prisma and Drizzle, also when a separate Node API server read them.
 
 It only runs in development. **Keep the development server private:** anyone who can reach it can read traced database values.
 

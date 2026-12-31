@@ -22,9 +22,11 @@ function hash(text: string): string {
   return first.toString(36) + second.toString(36)
 }
 
+export const textId = (text: string) => `content-${hash(text)}`
+
 export function contentId(value: unknown): string | null {
   try {
-    return `content-${hash(JSON.stringify(value))}`
+    return textId(JSON.stringify(value))
   } catch {
     return null
   }

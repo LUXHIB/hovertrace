@@ -81,7 +81,8 @@ export function planSetup(root: string): Plan {
   const { packages, scripts } = readPackage(root)
   if (packages.next) return planNext(root, packages, scripts)
   if (packages.vite) return planVite(root, packages)
-  throw new SetupError('This folder has no Next.js or Vite app. If you use a monorepo, run this inside the app folder.')
+  if (SERVERS.some((name) => packages[name]) || (scripts.dev && RUNNER.test(scripts.dev))) return planServer(root, packages, scripts)
+  throw new SetupError('This folder has no Next.js app, Vite app or Node server. If you use a monorepo, run this inside the app folder.')
 }
 
 function planNext(root: string, packages: Record<string, string>, scripts: Record<string, string>): Plan {
@@ -155,5 +156,30 @@ function planVite(root: string, packages: Record<string, string>): Plan {
 
   if (!typescript) plan.notes.push('This app has no tsconfig.json. Only values in .ts and .tsx files are followed so far.')
   plan.notes.push('Live messages, React state and Zustand are followed. Database values from a separate API server show no source yet.')
+  return plan
+}
+
+const SERVERS = ['express', 'hono', '@hono/node-server', 'fastify', 'koa', 'h3', '@nestjs/core']
+const RUNNER = /(?<=^|[\s;&|(])(?:tsx(?:\s+watch)?|node)(?=\s)/
+const REGISTER = '--import hovertrace/register'
+
+function planServer(root: string, packages: Record<string, string>, scripts: Record<string, string>): Plan {
+  const { plan, typescript } = startPlan(root, packages)
+  const dev = scripts.dev
+  const manual = `add ${REGISTER} to the command that starts your server in development, for example: tsx watch ${REGISTER} src/index.ts`
+  if (dev?.includes(REGISTER)) {
+    plan.alreadyDone.push('package.json')
+  } else if (dev && RUNNER.test(dev) && !/\bNODE_ENV=production\b/.test(dev)) {
+    const source = readFileSync(join(root, 'package.json'), 'utf8')
+    const updated = dev.replace(RUNNER, (runner) => `${runner} ${REGISTER}`)
+    const quoted = JSON.stringify(dev)
+    if (source.split(quoted).length === 2) plan.changes.push({ file: 'package.json', content: source.replace(quoted, JSON.stringify(updated)), created: false })
+    else plan.manual.push(`package.json: ${manual}`)
+  } else {
+    plan.manual.push(`Dev script: ${manual}`)
+  }
+  if (!typescript) plan.notes.push('This server has no tsconfig.json. Only values in .ts files are followed so far.')
+  if (!packages['@prisma/client'] && !packages['drizzle-orm']) plan.notes.push('Prisma and Drizzle were not found. Only their values show a database source so far.')
+  plan.notes.push('Pages on localhost see these values when they call this server directly or through the Vite proxy. Keep the production start command unchanged.')
   return plan
 }

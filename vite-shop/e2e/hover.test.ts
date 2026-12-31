@@ -8,7 +8,7 @@ import { chromium, type Browser, type Page } from 'playwright-core'
 const root = resolve(import.meta.dirname, '..')
 const PORT = 4490
 let browser: Browser
-let server: ChildProcess | undefined
+const servers: ChildProcess[] = []
 
 const isOpen = (port: number) =>
   new Promise<boolean>((done) => {
@@ -17,20 +17,32 @@ const isOpen = (port: number) =>
     socket.once('error', () => done(false))
   })
 
-before(async () => {
-  if (!(await isOpen(PORT))) {
-    server = spawn(resolve(root, 'node_modules/.bin/vite'), ['--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
-      cwd: root,
-      stdio: ['ignore', 'ignore', 'inherit'],
-    })
-    for (let attempt = 0; attempt < 120 && !(await isOpen(PORT)); attempt++) await new Promise((done) => setTimeout(done, 250))
+async function start(port: number, command: string, args: string[]) {
+  if (await isOpen(port)) return
+  const server = spawn(command, args, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
+  servers.push(server)
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (await isOpen(port)) return
+    if (server.exitCode !== null) break
+    await new Promise((done) => setTimeout(done, 250))
   }
+  throw new Error(`${command} did not start on port ${port}`)
+}
+
+before(async () => {
+  if (!(await isOpen(54329))) throw new Error('The database is not running. Start it with `pnpm db`.')
+  const bin = (name: string) => resolve(root, 'node_modules/.bin', name)
+  await Promise.all([
+    start(PORT, bin('vite'), ['--host', '127.0.0.1', '--port', String(PORT), '--strictPort']),
+    start(4492, bin('tsx'), ['--import', 'hovertrace/register', 'api/express.ts']),
+    start(4493, process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', 'hovertrace/register', 'api/hono.cts']),
+  ])
   browser = await chromium.launch({ channel: 'chrome' })
 })
 
 after(async () => {
   await browser?.close()
-  server?.kill()
+  for (const server of servers) server.kill()
 })
 
 async function open(): Promise<{ page: Page; errors: string[] }> {
@@ -39,7 +51,7 @@ async function open(): Promise<{ page: Page; errors: string[] }> {
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(`http://127.0.0.1:${PORT}/`, { timeout: 60_000 })
   await page.locator('.hovertrace').waitFor({ state: 'attached' })
-  await page.waitForFunction(() => !document.body.innerText.includes('Waiting'))
+  await page.waitForFunction(() => !/Waiting|Loading/.test(document.body.innerText))
   return { page, errors }
 }
 
@@ -90,5 +102,28 @@ test('the panel says when a value has no source', async () => {
   await hover(page, '#no-source')
   assert.ok(await section(page, 'No source found').count())
   assert.match((await section(page, 'Code').textContent())!, /src\/App\.tsx:\d+.*FREE_SHIPPING_CENTS/)
+  await page.close()
+})
+
+const API_VALUES: Record<string, { columns: string[]; through: string }> = {
+  '#api-status': { columns: ['orders.status'], through: '/api/orders/1042' },
+  '#api-customer': { columns: ['customers.full_name'], through: '/api/orders/1042' },
+  '#api-subtotal': { columns: ['order_items.quantity', 'order_items.unit_price_cents'], through: '/api/orders/1042' },
+  '#hono-name': { columns: ['customers.full_name'], through: 'http://127.0.0.1:4493/customers/7' },
+  '#hono-city': { columns: ['customers.city'], through: 'http://127.0.0.1:4493/customers/7' },
+}
+
+test('values from separate API servers show their database columns', async (context) => {
+  const { page, errors } = await open()
+  for (const [selector, { columns, through }] of Object.entries(API_VALUES)) {
+    await context.test(selector, async () => {
+      await hover(page, selector)
+      await section(page, 'Database').waitFor()
+      assert.deepEqual((await section(page, 'Database').locator('code').allTextContents()).sort(), columns)
+      assert.match((await section(page, 'Arrived through').textContent())!, new RegExp(through.replace(/[.]/g, '\\.')))
+      assert.match((await section(page, 'Code').textContent())!, /api\/(express\.ts|hono\.cts):\d+/)
+    })
+  }
+  assert.deepEqual(errors, [])
   await page.close()
 })

@@ -81,7 +81,7 @@ test('sets up a JavaScript app and says what is not followed', () => {
 
 test('explains why an app is not supported', () => {
   assert.throws(() => planSetup(project({})), /No package\.json/)
-  assert.throws(() => planSetup(project({ 'package.json': '{}' })), /no Next\.js or Vite app/)
+  assert.throws(() => planSetup(project({ 'package.json': '{}' })), /no Next\.js app, Vite app or Node server/)
   assert.throws(() => planSetup(project({ 'package.json': '{"dependencies":{"next":"15.1.0"}}' })), /16 or later/)
   assert.throws(() => planSetup(project({ 'package.json': nextPackage, 'pages/index.tsx': '' })), /App Router/)
 })
@@ -148,6 +148,18 @@ test('sets up a Vite framework root and creates a missing config', () => {
   assert.match(plan.changes[0]!.content, /plugins: \[hovertrace\(\)\]/)
   assert.deepEqual(planSetup(project({ 'package.json': vitePackage })).manual, ['App entry: render <Inspector /> from "hovertrace/inspector" once, next to your app.'])
   assert.throws(() => planSetup(project({ 'package.json': '{"devDependencies":{"vite":"^6.0.0"}}' })), /Vite 7 or later/)
+})
+
+test('adds the register flag to a server dev script, once', () => {
+  const pkg = (dev: string) => `{\n  "scripts": {\n    "dev": ${JSON.stringify(dev)},\n    "start": "node dist/index.js"\n  },\n  "dependencies": { "express": "^5", "drizzle-orm": "^0.45" }\n}\n`
+  const changed = (dev: string) => JSON.parse(planSetup(project({ 'package.json': pkg(dev), 'tsconfig.json': '{}' })).changes[0]!.content).scripts
+  assert.deepEqual(changed('tsx watch src/index.ts'), { dev: 'tsx watch --import hovertrace/register src/index.ts', start: 'node dist/index.js' })
+  assert.equal(changed('node --watch src/main.ts').dev, 'node --import hovertrace/register --watch src/main.ts')
+  assert.equal(changed('dotenv -- tsx src/index.ts').dev, 'dotenv -- tsx --import hovertrace/register src/index.ts')
+  const plan = planSetup(project({ 'package.json': pkg('tsx watch src/index.ts'), 'tsconfig.json': '{}' }))
+  assert.match(plan.changes[0]!.content, /^\{\n {2}"scripts": \{\n {4}"dev": "tsx watch --import/)
+  assert.deepEqual(planSetup(project({ 'package.json': plan.changes[0]!.content, 'tsconfig.json': '{}' })).alreadyDone, ['package.json'])
+  assert.match(planSetup(project({ 'package.json': pkg('nodemon src/index.ts') })).manual[0]!, /--import hovertrace\/register/)
 })
 
 test('prefers Next.js when an app also has Vite', () => {

@@ -20,9 +20,11 @@ Follow "Try it" in the [README](README.md).
 | `packages/hovertrace/src/database.ts`, `promises.ts` | Shared helpers for database libraries |
 | `packages/hovertrace/src/panel.ts` | The panel shown on hover |
 | `packages/hovertrace/src/next.ts`, `vite.ts` | Hook the build step into Next.js and Vite |
+| `packages/hovertrace/src/register.ts`, `node/` | Trace a separate Node API server: compile its files and serve its traces |
+| `packages/hovertrace/src/element.ts` | The only part that needs React, so servers without it can be traced |
 | `packages/hovertrace/src/init/` | The `hovertrace init` setup command |
 | `shop/` | A normal Next.js app used to test all of it. It has no Hovertrace labels. |
-| `vite-shop/` | A Vite app with live prices, to test the Vite plugin. It needs no database. |
+| `vite-shop/` | A Vite app with live prices, and an order from Express and Hono API servers in `vite-shop/api/` |
 
 ## Make a change
 
@@ -42,7 +44,7 @@ Each supported library is one line in a list and one function. Drizzle is a good
 ## Check it
 
 ```sh
-pnpm test             # code patterns
+pnpm test             # code patterns, init, and Node servers under tsx and plain Node
 pnpm typecheck
 pnpm test:browser     # hovers over every shop value in Chrome; needs `pnpm db`
 pnpm test:production  # confirms production builds contain no tracing; needs `pnpm db`

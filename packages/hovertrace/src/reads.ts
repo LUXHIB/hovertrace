@@ -20,6 +20,8 @@ export interface DatabaseRead {
 export interface ResponseRead {
   kind: 'response'
   traceId: string
+  /** Server to ask for the trace when it is not the page's own. */
+  origin?: string
   source: string
   path: string
   code: CodeLocation[]

@@ -1,11 +1,14 @@
 import { collect, mark } from './objects.ts'
 import type { MessageRead, Read } from './reads.ts'
 import { shared } from './shared.ts'
+import { save, textId } from './store.ts'
 
 type Reader = (path: string, value: unknown, labels: string[]) => Read[]
 
 const MAX_TEXTS = 500
 const texts = shared('texts', () => new Map<string, Reader>())
+/** The original JSON.stringify, also when a traced server has replaced it. */
+const originalStringify = shared('stringify', () => JSON.stringify)
 
 function remember(text: string, reader: Reader) {
   texts.delete(text)
@@ -14,11 +17,15 @@ function remember(text: string, reader: Reader) {
 }
 
 export function stringify(...args: Parameters<typeof JSON.stringify>): string {
-  const text = JSON.stringify(...args)
+  const text = originalStringify(...args)
   if (typeof text === 'string' && typeof args[0] === 'object' && !args[1]) {
     const trace = collect(args[0])
-    if (Object.keys(trace).length > 0) remember(text, (path) => trace[path] ?? [])
-    else texts.delete(text)
+    if (Object.keys(trace).length > 0) {
+      remember(text, (path) => trace[path] ?? [])
+      if (typeof window === 'undefined') save(trace, textId(text))
+    } else {
+      texts.delete(text)
+    }
   }
   return text
 }

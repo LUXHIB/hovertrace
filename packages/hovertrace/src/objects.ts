@@ -3,7 +3,7 @@ import {
   type CodeLocation, type Read, type Trace,
 } from './reads.ts'
 import { shared } from './shared.ts'
-import { save } from './store.ts'
+import { save, textId } from './store.ts'
 
 export const TRACE_HEADER = 'x-hovertrace'
 export const TRACE_PROP = 'data-origin-props'
@@ -84,9 +84,12 @@ export function mark<T>(root: T, read: (path: string, value: unknown, labels: st
   return visit(root, '', []) as T
 }
 
-export function receive<T>(root: T, traceId: string, source: string): T {
-  return mark(root, (path) => [{ kind: 'response', traceId, source, path, code: [] }])
+export function receive<T>(root: T, traceId: string, source: string, origin?: string): T {
+  return mark(root, (path) => [{ kind: 'response', traceId, origin, source, path, code: [] }])
 }
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+const OWN_PATHS = /^\/(api\/hovertrace\/|_next\/|@|__)/
 
 export function argument<T>(value: T): T {
   if (!isPlainObject(value)) return value
@@ -108,10 +111,15 @@ function patchResponses() {
   } else {
     const json = Response.prototype.json
     Response.prototype.json = async function (this: Response) {
-      const body: unknown = await json.call(this)
+      const url = new URL(this.url || location.href)
+      const source = url.pathname + url.search
       const traceId = this.headers.get(TRACE_HEADER)
-      const { pathname, search } = new URL(this.url || location.href)
-      return traceId ? receive(body, traceId, pathname + search) : body
+      if (traceId) return receive(await json.call(this), traceId, source)
+      const sameOrigin = url.origin === location.origin
+      if ((!sameOrigin && !LOOPBACK.has(url.hostname)) || OWN_PATHS.test(url.pathname)) return json.call(this)
+      const text = await this.text()
+      const body: unknown = JSON.parse(text)
+      return sameOrigin ? receive(body, textId(text), source) : receive(body, textId(text), url.origin + source, url.origin)
     }
   }
   return true

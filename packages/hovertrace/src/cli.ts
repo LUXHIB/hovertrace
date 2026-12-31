@@ -6,7 +6,7 @@ import { planSetup, SetupError, type Plan } from './init/project.ts'
 
 const USAGE = `Usage: hovertrace init [--dry-run]
 
-Sets up Hovertrace in the Next.js or Vite app in this folder.
+Sets up Hovertrace in the Next.js app, Vite app or Node server in this folder.
 
   --dry-run  show what would change without changing anything`
 
