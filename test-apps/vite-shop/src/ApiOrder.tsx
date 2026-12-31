@@ -14,7 +14,7 @@ interface Customer {
 
 export function ApiOrder() {
   const order = useJson<Order>('/api/orders/1042')
-  const customer = useJson<Customer>('http://127.0.0.1:4493/customers/7')
+  const customer = useJson<Customer>(`http://127.0.0.1:${import.meta.env.VITE_HONO_PORT ?? 4493}/customers/7`)
   if (!order || !customer) return <p>Loading the order</p>
 
   return (

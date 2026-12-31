@@ -1,4 +1,5 @@
 import { ApiOrder } from './ApiOrder.tsx'
+import { DataLibraries } from './libraries/DataLibraries.tsx'
 import { LiveBasket } from './LiveBasket.tsx'
 
 const ITEMS = [
@@ -13,6 +14,7 @@ export function App() {
       <h1>Live basket</h1>
       <LiveBasket items={ITEMS} />
       <ApiOrder />
+      <DataLibraries />
       <p>
         Free shipping over <span id="no-source">{FREE_SHIPPING_CENTS / 100}</span> dollars
       </p>

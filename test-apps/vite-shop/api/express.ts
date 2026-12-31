@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import express from 'express'
 import { db, orders } from './db.ts'
 
-export const EXPRESS_PORT = 4492
+export const EXPRESS_PORT = Number(process.env.EXPRESS_PORT ?? 4492)
 const app = express()
 
 app.get('/api/orders/:id', async (request, response) => {

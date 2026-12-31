@@ -21,4 +21,4 @@ app.get('/customers/:id', async (context) => {
   return context.json({ name: customer.fullName, shipsTo: customer.city.toUpperCase() })
 })
 
-serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 4493 }, ({ port }) => console.log(`Hono API on http://127.0.0.1:${port}`))
+serve({ fetch: app.fetch, hostname: '127.0.0.1', port: Number(process.env.HONO_PORT ?? 4493) }, ({ port }) => console.log(`Hono API on http://127.0.0.1:${port}`))

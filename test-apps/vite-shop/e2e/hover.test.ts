@@ -6,7 +6,18 @@ import { after, before, test } from 'node:test'
 import { chromium, type Browser, type Page } from 'playwright-core'
 
 const root = resolve(import.meta.dirname, '..')
-const PORT = 4490
+const port = (name: string, fallback: number) => Number(process.env[name] ?? fallback)
+const PORT = port('VITE_PORT', 4490)
+const EXPRESS_PORT = port('EXPRESS_PORT', 4492)
+const HONO_PORT = port('HONO_PORT', 4493)
+const DATA_PORT = port('DATA_PORT', 4498)
+const env = {
+  ...process.env,
+  EXPRESS_PORT: String(EXPRESS_PORT),
+  HONO_PORT: String(HONO_PORT),
+  VITE_HONO_PORT: String(HONO_PORT),
+  DATA_PORT: String(DATA_PORT),
+}
 let browser: Browser
 const servers: ChildProcess[] = []
 
@@ -19,7 +30,7 @@ const isOpen = (port: number) =>
 
 async function start(port: number, command: string, args: string[]) {
   if (await isOpen(port)) return
-  const server = spawn(command, args, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
+  const server = spawn(command, args, { cwd: root, env, stdio: ['ignore', 'ignore', 'inherit'] })
   servers.push(server)
   for (let attempt = 0; attempt < 120; attempt++) {
     if (await isOpen(port)) return
@@ -34,8 +45,9 @@ before(async () => {
   const bin = (name: string) => resolve(root, 'node_modules/.bin', name)
   await Promise.all([
     start(PORT, bin('vite'), ['--host', '127.0.0.1', '--port', String(PORT), '--strictPort']),
-    start(4492, bin('tsx'), ['--import', 'hovertrace/register', 'api/express.ts']),
-    start(4493, process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', 'hovertrace/register', 'api/hono.cts']),
+    start(EXPRESS_PORT, bin('tsx'), ['--import', 'hovertrace/register', 'api/express.ts']),
+    start(DATA_PORT, bin('tsx'), ['--import', 'hovertrace/register', 'api/data.ts']),
+    start(HONO_PORT, process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', 'hovertrace/register', 'api/hono.cts']),
   ])
   browser = await chromium.launch({ channel: 'chrome' })
 })
@@ -112,8 +124,8 @@ const API_VALUES: Record<string, { columns: string[]; through: string }> = {
   '#api-status': { columns: ['orders.status'], through: '/api/orders/1042' },
   '#api-customer': { columns: ['customers.full_name'], through: '/api/orders/1042' },
   '#api-subtotal': { columns: ['order_items.quantity', 'order_items.unit_price_cents'], through: '/api/orders/1042' },
-  '#hono-name': { columns: ['customers.full_name'], through: 'http://127.0.0.1:4493/customers/7' },
-  '#hono-city': { columns: ['customers.city'], through: 'http://127.0.0.1:4493/customers/7' },
+  '#hono-name': { columns: ['customers.full_name'], through: `http://127.0.0.1:${HONO_PORT}/customers/7` },
+  '#hono-city': { columns: ['customers.city'], through: `http://127.0.0.1:${HONO_PORT}/customers/7` },
 }
 
 test('values from separate API servers show their database columns', async (context) => {
@@ -127,6 +139,78 @@ test('values from separate API servers show their database columns', async (cont
       assert.match((await section(page, 'Code').textContent())!, /api\/(express\.ts|hono\.cts):\d+/)
     })
   }
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+type Expected = Record<string, { columns: string[]; through: string }>
+
+const LINE = ['order_items.quantity', 'order_items.unit_price_cents']
+const TRPC = '/trpc/order,customer?batch=1'
+const SUPERJSON = '/trpc-superjson/order?batch=1'
+
+const LIBRARY_VALUES: Expected = {
+  '#query-status': { columns: ['orders.status'], through: '/api/basket/1042' },
+  '#query-customer': { columns: ['customers.full_name'], through: '/api/basket/1042' },
+  '#query-item': { columns: ['order_items.product_name'], through: '/api/basket/1042' },
+  '#query-line': { columns: LINE, through: '/api/basket/1042' },
+  '#swr-status': { columns: ['orders.status'], through: '/api/basket/1042?client=swr' },
+  '#swr-city': { columns: ['customers.city'], through: '/api/basket/1042?client=swr' },
+  '#swr-item': { columns: ['order_items.product_name'], through: '/api/basket/1042?client=swr' },
+  '#trpc-status': { columns: ['orders.status'], through: TRPC },
+  '#trpc-item': { columns: ['order_items.product_name'], through: TRPC },
+  '#trpc-customer': { columns: ['customers.full_name'], through: TRPC },
+  '#trpc-city': { columns: ['customers.city'], through: TRPC },
+  '#trpc-superjson-status': { columns: ['orders.status'], through: SUPERJSON },
+  '#trpc-superjson-customer': { columns: ['customers.full_name'], through: SUPERJSON },
+  '#apollo-status': { columns: ['orders.status'], through: '/graphql' },
+  '#apollo-customer': { columns: ['customers.full_name'], through: '/graphql' },
+  '#apollo-city': { columns: ['customers.city'], through: '/graphql' },
+  '#apollo-item': { columns: ['order_items.product_name'], through: '/graphql' },
+  '#apollo-total': { columns: LINE, through: '/graphql' },
+  '#urql-status': { columns: ['orders.status'], through: '/graphql?query=query+UrqlOrder' },
+  '#urql-customer': { columns: ['customers.full_name'], through: '/graphql?query=query+UrqlOrder' },
+}
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+async function expectColumns(page: Page, expected: Expected, context: { test: (name: string, run: () => Promise<void>) => Promise<void> }) {
+  for (const [selector, { columns, through }] of Object.entries(expected)) {
+    await context.test(selector, async () => {
+      await hover(page, selector)
+      await section(page, 'Database').waitFor()
+      assert.deepEqual((await section(page, 'Database').locator('code').allTextContents()).sort(), columns)
+      assert.match((await section(page, 'Arrived through').textContent())!, new RegExp(escape(through)))
+    })
+  }
+}
+
+async function refresh(page: Page, button: string, counter: string) {
+  await page.mouse.move(2, 2)
+  await page.locator('.hovertrace').waitFor({ state: 'hidden' })
+  const before = await page.locator(counter).textContent()
+  await page.click(button)
+  await page.waitForFunction(([target, text]) => document.querySelector(target!)?.textContent !== text, [counter, before])
+}
+
+test('values read through data libraries show their database columns', async (context) => {
+  const { page, errors } = await open()
+  await expectColumns(page, LIBRARY_VALUES, context)
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+test('values copied by structural sharing on a refetch keep their database columns', async (context) => {
+  const { page, errors } = await open()
+  await refresh(page, '#query-refresh', '#query-requests')
+  await refresh(page, '#swr-refresh', '#swr-requests')
+  const refetched = Object.fromEntries(Object.entries(LIBRARY_VALUES).filter(([selector]) => /^#(query|swr)-/.test(selector)))
+  await expectColumns(page, refetched, context)
+  await context.test('a value with no database column still shows its request', async () => {
+    await hover(page, '#query-checked')
+    assert.match((await section(page, 'Arrived through').textContent())!, /items\[0\]\.checkedAt/)
+    assert.equal(await section(page, 'Database').count(), 0)
+  })
   assert.deepEqual(errors, [])
   await page.close()
 })
