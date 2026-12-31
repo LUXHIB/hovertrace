@@ -1,0 +1,38 @@
+{
+  "name": "hovertrace-example-next-drizzle",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 5112",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 5112",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test e2e/hover.test.ts",
+    "test:build": "next build && tsx --test e2e/build.test.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.4.3",
+    "drizzle-orm": "^0.45.4",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "hovertrace": "^0.4.0",
+    "playwright-core": "^1.66.1",
+    "tsx": "^4.23.18",
+    "typescript": "^5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp"
+    ]
+  }
+}
