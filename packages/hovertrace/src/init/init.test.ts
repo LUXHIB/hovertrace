@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
+import type { NextConfig } from 'next'
 import { withHovertrace } from '../next.ts'
 import { editConfig, editEntry, editLayout, editViteConfig } from './edit.ts'
 import { planSetup } from './project.ts'
@@ -171,4 +172,25 @@ test('accepts a config object or function', async () => {
   assert.ok(withHovertrace({ reactStrictMode: true }).turbopack?.rules?.['*.tsx'])
   const result = await withHovertrace(async () => ({ reactStrictMode: true }))()
   assert.ok(result.reactStrictMode && result.turbopack?.rules?.['*.ts'])
+})
+
+test('adds a webpack rule in development and keeps the app webpack function', () => {
+  const context = (dev: boolean) => ({ dev }) as Parameters<NonNullable<NextConfig['webpack']>>[1]
+  const seen: boolean[] = []
+  const { webpack } = withHovertrace({
+    webpack: (config: { module: { rules: unknown[] } }, { dev }) => {
+      seen.push(dev)
+      config.module.rules.push('app rule')
+      return config
+    },
+  })
+  const development = webpack!({ module: { rules: [] } }, context(true))
+  assert.equal(development.module.rules[0], 'app rule')
+  const rule = development.module.rules[1]
+  assert.equal(rule.enforce, 'pre')
+  assert.match(rule.use[0].loader, /loader\.(js|ts)$/)
+  assert.ok(rule.test.test('/app/page.tsx') && !rule.test.test('/app/page.js'))
+  assert.ok(rule.exclude.test('/app/node_modules/pkg/index.ts'))
+  assert.deepEqual(webpack!({ module: { rules: [] } }, context(false)).module.rules, ['app rule'])
+  assert.deepEqual(seen, [true, false])
 })
